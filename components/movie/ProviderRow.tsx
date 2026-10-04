@@ -15,15 +15,16 @@ import { ChevronDown } from "lucide-react";
 
 import { IconsClubLogo } from "@/components/ui/IconsClubLogo";
 
-// TMDB Watch Provider IDs for US
+// Watch providers (TMDB IDs) + catalog slugs for /provider/[slug] pages.
 const PROVIDERS = [
-  { id: "8", name: "Netflix", iconSlug: "netflix", color: "#E50914", short: "N" },
-  { id: "9", name: "Prime Video", iconSlug: "prime-video", color: "#00A8E1", short: "P" },
-  { id: "122", name: "JioHotstar", iconSlug: "jiohotstar", color: "#113CCF", short: "JH" },
-  { id: "1899", name: "Max", iconSlug: "max", color: "#000000", short: "M", border: true },
-  { id: "350", name: "Apple TV+", iconSlug: "apple-tv", color: "#000000", short: "tv", border: true },
-  { id: "531", name: "Paramount+", iconSlug: "paramount", color: "#0064FF", short: "P+" },
-  { id: "15", name: "Hulu", iconSlug: "hulu", color: "#1CE783", short: "H" },
+  { id: "8", slug: "netflix", name: "Netflix", iconSlug: "netflix", color: "#E50914", short: "N" },
+  { id: "9", slug: "amazon-prime", name: "Amazon Prime", iconSlug: "prime-video", color: "#00A8E1", short: "P" },
+  { id: "1226", slug: "disney-hotstar", name: "Jio Hotstar", iconSlug: "jiohotstar", color: "#113CCF", short: "JH" },
+  { id: "2209", slug: "jio-ott", name: "Jio OTT", iconSlug: "jiocinema", color: "#E50914", short: "JO" },
+  { id: "5158", slug: "mx-player", name: "MX Player", iconSlug: "mxplayer", color: "#1CE783", short: "MX" },
+  { id: "2373", slug: "sony-liv", name: "Sony Liv", iconSlug: "sonyliv", color: "#0064FF", short: "SL" },
+  { id: "2329", slug: "zee-5", name: "Zee 5", iconSlug: "zee5", color: "#8230C6", short: "Z5" },
+  { id: "k-drama", slug: "k-drama", name: "K-drama", iconSlug: "k-drama", color: "#E50914", short: "KR" },
 ];
 
 interface Props {
@@ -130,7 +131,13 @@ function ProviderRow({ initialMovies, initialSeries }: Props) {
 
         {/* Tabs for Movies / Series */}
         <div className="flex items-center gap-4 border-b border-white/10 pb-1 z-40 relative mr-4 ml-auto">
-          <button 
+          <a
+            href={`/provider/${activeProvider.slug}`}
+            className="text-sm font-bold pb-2 text-white/50 hover:text-white transition-colors"
+          >
+            View all →
+          </a>
+          <button
             onClick={() => setActiveTab("movies")}
             className={`text-sm font-bold pb-2 border-b-2 transition-colors ${activeTab === 'movies' ? 'text-white border-red-600' : 'text-white/50 border-transparent hover:text-white'}`}
           >

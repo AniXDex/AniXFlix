@@ -23,6 +23,10 @@ interface HomeClientProps {
   animationSeries: Movie[];
   netflix: Movie[];
   netflixSeries: Movie[];
+  latestMovies: Movie[];
+  upcomingMovies: Movie[];
+  airingTodaySeries: Movie[];
+  onTheAirSeries: Movie[];
 }
 
 export default function HomeClient({ 
@@ -31,7 +35,9 @@ export default function HomeClient({
   actionMovies, actionSeries,
   comedyMovies, comedySeries,
   animationMovies, animationSeries,
-  netflix, netflixSeries
+  netflix, netflixSeries,
+  latestMovies, upcomingMovies,
+  airingTodaySeries, onTheAirSeries
 }: HomeClientProps) {
   const router = useRouter();
   const [featuredIndex, setFeaturedIndex] = useState(0);
@@ -129,18 +135,20 @@ export default function HomeClient({
 
                 {/* Buttons */}
                 <div className="flex items-center gap-3">
-                  <button
+                  <Link
+                    href={`/detail/${featured.publicId}?v=${featured.mediaType === 'tv' ? 2 : 1}`}
+                    prefetch={true}
                     className="h-11 md:h-12 px-8 text-black bg-white hover:bg-white/90 flex items-center gap-2 font-bold text-[15px] rounded-full transition-colors shadow-lg"
-                    onClick={() => router.push(`/detail/${featured.publicId}?v=${featured.mediaType === 'tv' ? 2 : 1}`)}
                   >
                     <Play size={16} fill="black" /> Play
-                  </button>
-                  <button
+                  </Link>
+                  <Link
+                    href={`/detail/${featured.publicId}?v=${featured.mediaType === 'tv' ? 2 : 1}`}
+                    prefetch={true}
                     className="h-11 md:h-12 px-8 text-white bg-transparent border border-white/20 hover:bg-white/10 flex items-center gap-2 font-bold text-[15px] rounded-full transition-colors"
-                    onClick={() => router.push(`/detail/${featured.publicId}?v=${featured.mediaType === 'tv' ? 2 : 1}`)}
                   >
                     <Info size={16} /> See More
-                  </button>
+                  </Link>
                 </div>
               </motion.div>
             )}
@@ -153,6 +161,8 @@ export default function HomeClient({
         <MoviesRow title="TOP 10 Today" movies={trendingMovies} series={trendingSeries} isTop10={true} />
         <MoviesRow title="Trending Today" movies={topRatedMovies} series={topRatedSeries} />
         <ProviderRow initialMovies={netflix} initialSeries={netflixSeries} />
+        <MoviesRow title="Recently Updated Movies" movies={[...latestMovies, ...upcomingMovies].slice(0, 20)} />
+        <MoviesRow title="Series to Get Lost In" movies={[...airingTodaySeries, ...onTheAirSeries].slice(0, 20)} />
         <MoviesRow title="Sci-Fi & Fantasy" movies={animationMovies} series={animationSeries} />
         <MoviesRow title="Action & Adventure" movies={actionMovies} series={actionSeries} />
         <MoviesRow title="Comedy" movies={comedyMovies} series={comedySeries} />

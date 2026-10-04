@@ -20,6 +20,10 @@ export default async function Home() {
     animationTvData,
     netflixData,
     netflixSeriesData,
+    nowPlayingData,
+    upcomingData,
+    airingTodayData,
+    onTheAirData,
   ] = await Promise.all([
     tmdb.getTrending("movie"),
     tmdb.getTrending("tv"),
@@ -33,6 +37,10 @@ export default async function Home() {
     tmdb.getDiscover("tv", { genreId: "10765" }), // Sci-Fi & Fantasy TV
     tmdb.getDiscover("movie", { withWatchProviders: "8" }), // Netflix Movies
     tmdb.getDiscover("tv", { withWatchProviders: "8" }), // Netflix Series
+    tmdb.getNowPlaying(), // Recently updated movies (theatrical)
+    tmdb.getUpcoming(), // Coming soon movies
+    tmdb.getAiringToday(), // Airing today series
+    tmdb.getOnTheAir(), // Currently on-air series
   ]);
 
   // Map to AniXFlix internal format
@@ -79,6 +87,12 @@ export default async function Home() {
   const netflix = netflixData.slice(0, 20).map((m) => mapTmdbToAnix(m));
   const netflixSeries = netflixSeriesData.slice(0, 20).map((m) => mapTmdbToAnix(m));
 
+  // Freshness rails (same hourly refresh as the rest of the page)
+  const latestMovies = nowPlayingData.slice(0, 20).map((m) => mapTmdbToAnix(m));
+  const upcomingMovies = upcomingData.slice(0, 20).map((m) => mapTmdbToAnix(m));
+  const airingTodaySeries = airingTodayData.slice(0, 20).map((m) => mapTmdbToAnix(m));
+  const onTheAirSeries = onTheAirData.slice(0, 20).map((m) => mapTmdbToAnix(m));
+
   return (
     <HomeClient 
       trendingMovies={trendingMovies}
@@ -93,6 +107,10 @@ export default async function Home() {
       animationSeries={animationSeries}
       netflix={netflix}
       netflixSeries={netflixSeries}
+      latestMovies={latestMovies}
+      upcomingMovies={upcomingMovies}
+      airingTodaySeries={airingTodaySeries}
+      onTheAirSeries={onTheAirSeries}
     />
   );
 }

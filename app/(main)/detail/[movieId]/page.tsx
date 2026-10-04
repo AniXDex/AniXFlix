@@ -14,6 +14,8 @@ import LatentSpecialButton from "@/components/movie/LatentSpecialButton";
 import ContinueWatchingRow from "@/components/ContinueWatchingRow";
 import { IconsClubLogo } from "@/components/ui/IconsClubLogo";
 
+export const revalidate = 3600;
+
 export default async function TitlePage({ params, searchParams }: { params: Promise<{ movieId: string }>, searchParams: Promise<{ v?: string }> }) {
   const { movieId } = await params;
   const { v } = await searchParams;

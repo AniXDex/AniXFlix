@@ -73,7 +73,14 @@ async function getMedia(anilistId) {
     const al = await fetchFromAniList(id).catch(() => null);
     let jikan = null;
     for (let attempt = 0; attempt <= 4; attempt++) {
-      const r = await fetch(`${JIKAN}/anime/${malId}`, { headers: { "User-Agent": UA, Accept: "application/json" } });
+      let r;
+      try {
+        r = await fetch(`${JIKAN}/anime/${malId}`, { headers: { "User-Agent": UA, Accept: "application/json" } });
+      } catch {
+        // Jikan unreachable (DNS/blocked) -> fall back to AniList-only data
+        // instead of failing the whole lookup.
+        break;
+      }
       if (r.status === 429) {
         const wait = (parseInt(r.headers.get("Retry-After") ?? "1") || 1) * 1e3 + attempt * 500;
         if (attempt < 4) {

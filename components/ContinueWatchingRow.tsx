@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import SafeImage from "@/components/SafeImage";
-import { PLAYBACK_KEY } from "@/lib/playback";
+import { PLAYBACK_KEY, PlaybackData, buildPlayHref } from "@/lib/playback";
 import { useStore } from "@/store/useStore";
 import {
   Carousel,
@@ -41,16 +41,17 @@ export default function ContinueWatchingRow({ showOnlyTvId }: Props) {
   if (items.length === 0) return null;
 
   const handleClick = (item: (typeof items)[0]) => {
+    const payload = {
+      tmdbId: item.tmdbId,
+      mediaType: item.mediaType,
+      season: item.season,
+      episode: item.episode,
+    };
     sessionStorage.setItem(
       PLAYBACK_KEY,
-      JSON.stringify({
-        tmdbId: item.tmdbId,
-        mediaType: item.mediaType,
-        season: item.season,
-        episode: item.episode,
-      })
+      JSON.stringify(payload)
     );
-    router.push("/play");
+    router.push(buildPlayHref(payload as PlaybackData));
   };
 
   return (

@@ -1,12 +1,13 @@
 "use client";
 import React, { useState, useEffect, useRef } from "react";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { getTvSeasonsAndEpisodes } from "@/app/actions/tv";
 import { ChevronDown, Check } from "lucide-react";
-import { PLAYBACK_KEY } from "@/lib/playback";
+import { PLAYBACK_KEY, PlaybackData, buildPlayHref } from "@/lib/playback";
 
 export default function HeaderWatchControls() {
   const pathname = usePathname();
+  const router = useRouter();
 
   const [seasonsCount, setSeasonsCount] = useState(1);
   const [episodesCount, setEpisodesCount] = useState(1);
@@ -69,14 +70,18 @@ export default function HeaderWatchControls() {
 
   const handleSeasonSelect = (s: number) => {
     setIsSeasonOpen(false);
-    window.location.href = "/play";
-    sessionStorage.setItem(PLAYBACK_KEY, JSON.stringify({ tmdbId: movieId, mediaType: "tv", season: s, episode: 1 }));
+    const payload: PlaybackData = { tmdbId: movieId, mediaType: "tv", season: s, episode: 1 };
+    sessionStorage.setItem(PLAYBACK_KEY, JSON.stringify(payload));
+    router.replace(buildPlayHref(payload));
+    window.dispatchEvent(new CustomEvent("playback-change"));
   };
 
   const handleEpisodeSelect = (e: number) => {
     setIsEpisodeOpen(false);
-    window.location.href = "/play";
-    sessionStorage.setItem(PLAYBACK_KEY, JSON.stringify({ tmdbId: movieId, mediaType: "tv", season, episode: e }));
+    const payload: PlaybackData = { tmdbId: movieId, mediaType: "tv", season, episode: e };
+    sessionStorage.setItem(PLAYBACK_KEY, JSON.stringify(payload));
+    router.replace(buildPlayHref(payload));
+    window.dispatchEvent(new CustomEvent("playback-change"));
   };
 
   return (

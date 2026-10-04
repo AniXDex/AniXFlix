@@ -1,15 +1,16 @@
 "use client";
 import { useEffect, useState, useRef, useCallback } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import MyPlayer from "./index";
 import PlayerTabs from "./PlayerTabs";
 import HistoryTracker from "@/components/HistoryTracker";
-import { PLAYBACK_KEY, PlaybackData } from "@/lib/playback";
+import { PLAYBACK_KEY, PlaybackData, buildPlayHref, parsePlaySearchParams } from "@/lib/playback";
 import { getPlayPageData } from "@/app/actions/play";
 import { useStore } from "@/store/useStore";
 
 export default function PlayClient() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const [data, setData] = useState<PlaybackData | null>(null);
   const [ready, setReady] = useState(false);
   const handled = useRef(false);
@@ -49,16 +50,28 @@ export default function PlayClient() {
 
   const handleNavigate = useCallback((newData: PlaybackData) => {
     sessionStorage.setItem(PLAYBACK_KEY, JSON.stringify(newData));
+    // URL-addressable episode changes: shareable + back-button safe.
+    router.replace(buildPlayHref(newData));
     setData(newData);
     loadPlayData(newData);
     window.dispatchEvent(new CustomEvent("playback-change"));
-  }, [loadPlayData]);
+  }, [loadPlayData, router]);
 
   const addToContinueWatching = useStore((s) => s.addToContinueWatching);
 
   useEffect(() => {
     if (handled.current) return;
     handled.current = true;
+
+    // Prefer shareable URL params, fall back to legacy sessionStorage flow.
+    const fromUrl = parsePlaySearchParams((key) => searchParams.get(key));
+    if (fromUrl) {
+      sessionStorage.setItem(PLAYBACK_KEY, JSON.stringify(fromUrl));
+      setData(fromUrl);
+      loadPlayData(fromUrl);
+      setReady(true);
+      return;
+    }
 
     const raw = sessionStorage.getItem(PLAYBACK_KEY);
     if (!raw) {
@@ -74,7 +87,30 @@ export default function PlayClient() {
       return;
     }
     setReady(true);
-  }, [router, loadPlayData]);
+  }, [router, searchParams, loadPlayData]);
+
+  // Follow URL changes after mount (header season/episode switches,
+  // back/forward buttons) without a full reload.
+  useEffect(() => {
+    if (!ready) return;
+    const fromUrl = parsePlaySearchParams((key) => searchParams.get(key));
+    if (!fromUrl) return;
+    setData((current) => {
+      const changed =
+        !current ||
+        current.tmdbId !== fromUrl.tmdbId ||
+        current.mediaType !== fromUrl.mediaType ||
+        current.season !== fromUrl.season ||
+        current.episode !== fromUrl.episode;
+      if (changed) {
+        sessionStorage.setItem(PLAYBACK_KEY, JSON.stringify(fromUrl));
+        loadPlayData(fromUrl);
+        window.dispatchEvent(new CustomEvent("playback-change"));
+        return fromUrl;
+      }
+      return current;
+    });
+  }, [searchParams, ready, loadPlayData]);
 
   useEffect(() => {
     if (!data || !mappedMovie) return;

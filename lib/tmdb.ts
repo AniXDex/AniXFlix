@@ -28,13 +28,13 @@ async function fetchTMDB(endpoint: string, params: Record<string, string> = {}) 
     url.searchParams.append("language", "en-US");
     Object.entries(params).forEach(([key, value]) => url.searchParams.append(key, value));
 
-    const MAX_RETRIES = 3;
+    const MAX_RETRIES = 2;
     let attempt = 0;
 
     while (attempt < MAX_RETRIES) {
         try {
             const controller = new AbortController();
-            const timeoutId = setTimeout(() => controller.abort(), 15000); // 15s timeout
+            const timeoutId = setTimeout(() => controller.abort(), 8000); // 8s timeout
 
             const res = await fetch(url.toString(), {
                 next: { revalidate: 3600 },
@@ -66,7 +66,7 @@ async function fetchTMDB(endpoint: string, params: Record<string, string> = {}) 
             if (attempt >= MAX_RETRIES) {
                 return null;
             }
-            await new Promise(resolve => setTimeout(resolve, 2000)); // Increased wait between retries
+            await new Promise(resolve => setTimeout(resolve, 1200)); // Wait between retries
         }
     }
     return null;

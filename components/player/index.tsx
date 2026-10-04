@@ -1,7 +1,8 @@
 "use client";
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useMemo } from "react";
 import { Server, ChevronRight, Loader2 } from "lucide-react";
-import { useRouter } from "next/navigation";
+import { ALL_SERVERS, rankScore } from "@/lib/servers";
+import { checkServers } from "@/app/actions/servers";
 
 interface ThumbnailEntry {
   url: string;
@@ -19,29 +20,139 @@ interface MyPlayerProps {
   episode?: number;
 }
 
-const ALL_SERVERS = [
-  // 1 - anixhub-stream.vercel.app
-  { name: "AnixHub", url: (id: string, isTv: boolean, s = 1, e = 1) => isTv ? `https://anixhub-stream.vercel.app/?tmdb_id=${id}&media_type=tv&season=${s}&episode=${e}` : `https://anixhub-stream.vercel.app/?tmdb_id=${id}&media_type=movie` },
-  // 2 - rozgarlelo
-  { name: "RozgarLelo", url: (id: string, isTv: boolean, s = 1, e = 1) => isTv ? `https://rozgarlelo.modiplay.xyz/embed/tmdb/tv?id=${id}&s=${s}&e=${e}` : `https://rozgarlelo.modiplay.xyz/embed/tmdb/movie?id=${id}` },
-  // 3 - screenscape.me
-  { name: "ScreenScape", url: (id: string, isTv: boolean, s = 1, e = 1) => isTv ? `https://screenscape.me/embed?tmdb=${id}&type=tv&s=${s}&e=${e}` : `https://screenscape.me/embed?tmdb=${id}&type=movie` },
-  // 4 - streams.iqsmartgames.com
-  { name: "MultiMovies", url: (id: string, isTv: boolean, s = 1, e = 1) => isTv ? `https://streams.iqsmartgames.com/embed/tv/${id}/${s}/${e}?key=e11a7debaaa4f5d25b671706ffe4d2acb56efbd4` : `https://streams.iqsmartgames.com/embed/movie/${id}?key=e11a7debaaa4f5d25b671706ffe4d2acb56efbd4` },
-];
+type HealthState = "checking" | "working" | "dead";
+interface HealthEntry {
+  state: HealthState;
+  latencyMs?: number;
+}
+
+const HEALTH_CACHE_TTL_MS = 10 * 60 * 1000;
 
 function MyPlayer({ src, title, thumbnails, tmdbId, mediaType, season = 1, episode = 1 }: MyPlayerProps) {
-  const [selectedServer, setSelectedServer] = useState(0);
+  const [selectedName, setSelectedName] = useState<string>(ALL_SERVERS[0].name);
   const [isMouseIdle, setIsMouseIdle] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
+  const [health, setHealth] = useState<Record<string, HealthEntry>>({});
+  const [checking, setChecking] = useState(false);
+  const [runId, setRunId] = useState(0);
   const iframeRef = useRef<HTMLIFrameElement>(null);
-  const router = useRouter();
 
-  const SERVERS = ALL_SERVERS;
+  const isTv = mediaType === "tv";
+  const cacheKey = tmdbId ? `anixflix_server_health_${tmdbId}_${mediaType}_${season}_${episode}` : null;
+
+  // Shortlist + rank: working servers only, Hindi + low-ads first, then latency.
+  const ordered = useMemo(() => {
+    return [...ALL_SERVERS].sort((a, b) => {
+      const ha = health[a.name];
+      const hb = health[b.name];
+      const sa = ha?.state === "dead" ? 1 : 0;
+      const sb = hb?.state === "dead" ? 1 : 0;
+      if (sa !== sb) return sa - sb;
+      return rankScore(a, ha?.latencyMs) - rankScore(b, hb?.latencyMs);
+    });
+  }, [health]);
+
+  const visible = useMemo(() => {
+    const working = ordered.filter((s) => health[s.name]?.state === "working");
+    // While checking, show priority order (Hindi first). After the check,
+    // show ONLY servers with a playable stream. If none work, fall back.
+    if (working.length > 0) return working;
+    const anyDead = Object.values(health).some((h) => h.state === "dead");
+    if (!checking && anyDead) {
+      return ordered.filter((s) => health[s.name]?.state !== "dead");
+    }
+    return ordered;
+  }, [ordered, health, checking]);
+
+  const selectedDef = useMemo(
+    () => ALL_SERVERS.find((s) => s.name === selectedName) ?? visible[0] ?? ALL_SERVERS[0],
+    [selectedName, visible]
+  );
+  const workingCount = useMemo(
+    () => Object.values(health).filter((h) => h.state === "working").length,
+    [health]
+  );
+  const deadCount = useMemo(
+    () => Object.values(health).filter((h) => h.state === "dead").length,
+    [health]
+  );
+
+  // Content-aware check: server validates each embed serves a playable page
+  // for THIS title. One roundtrip, cached server-side + in session.
+  useEffect(() => {
+    if (!tmdbId) return;
+    let cancelled = false;
+
+    if (cacheKey) {
+      try {
+        const raw = sessionStorage.getItem(cacheKey);
+        if (raw) {
+          const cached = JSON.parse(raw) as { at: number; health: Record<string, HealthEntry> };
+          if (Date.now() - cached.at < HEALTH_CACHE_TTL_MS && cached.health) {
+            setHealth(cached.health);
+            const firstWorking = [...ALL_SERVERS]
+              .sort((a, b) => rankScore(a, cached.health[a.name]?.latencyMs) - rankScore(b, cached.health[b.name]?.latencyMs))
+              .find((s) => cached.health[s.name]?.state === "working");
+            if (firstWorking) setSelectedName(firstWorking.name);
+            setIsLoading(true);
+            return;
+          }
+        }
+      } catch {
+        // Corrupt cache -> fall through to fresh check.
+      }
+    }
+
+    setChecking(true);
+    setIsLoading(true);
+    const initial: Record<string, HealthEntry> = {};
+    for (const s of ALL_SERVERS) initial[s.name] = { state: "checking" };
+    setHealth(initial);
+
+    (async () => {
+      try {
+        const result = await checkServers(tmdbId, mediaType ?? "movie", season, episode);
+        if (cancelled) return;
+        const next: Record<string, HealthEntry> = {};
+        for (const r of result) {
+          next[r.name] = r.working
+            ? { state: "working", latencyMs: r.latencyMs }
+            : { state: "dead", latencyMs: r.latencyMs };
+        }
+        setHealth(next);
+        const ranked = [...ALL_SERVERS].sort(
+          (a, b) => rankScore(a, next[a.name]?.latencyMs) - rankScore(b, next[b.name]?.latencyMs)
+        );
+        const best = ranked.find((s) => next[s.name]?.state === "working") ?? ranked[0];
+        if (best) setSelectedName(best.name);
+        if (cacheKey) {
+          try {
+            sessionStorage.setItem(cacheKey, JSON.stringify({ at: Date.now(), health: next }));
+          } catch {
+            // Storage full / blocked -> check still works, just uncached.
+          }
+        }
+      } catch {
+        if (!cancelled) {
+          // Check service failed: show all servers rather than a blank list.
+          setHealth({});
+        }
+      } finally {
+        if (!cancelled) {
+          setChecking(false);
+          setIsLoading(true);
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [tmdbId, mediaType, season, episode, runId]);
 
   useEffect(() => {
     setIsLoading(true);
-  }, [selectedServer]);
+  }, [selectedName]);
 
   useEffect(() => {
     let timeout: NodeJS.Timeout;
@@ -50,7 +161,7 @@ function MyPlayer({ src, title, thumbnails, tmdbId, mediaType, season = 1, episo
       clearTimeout(timeout);
       timeout = setTimeout(() => setIsMouseIdle(true), 3000);
     };
-    
+
     window.addEventListener("mousemove", handleMouseMove);
     return () => {
       window.removeEventListener("mousemove", handleMouseMove);
@@ -58,22 +169,54 @@ function MyPlayer({ src, title, thumbnails, tmdbId, mediaType, season = 1, episo
     };
   }, []);
 
+  // If the active iframe errors, mark it dead and auto-advance to the next
+  // working server so the user only ever sees players with content.
+  const handleIframeError = () => {
+    setHealth((prev) => {
+      if (prev[selectedDef.name]?.state === "dead") return prev;
+      const next: Record<string, HealthEntry> = { ...prev, [selectedDef.name]: { state: "dead" } };
+      const ranked = [...ALL_SERVERS].sort(
+        (a, b) => rankScore(a, next[a.name]?.latencyMs) - rankScore(b, next[b.name]?.latencyMs)
+      );
+      const fallback = ranked.find((s) => next[s.name]?.state === "working");
+      if (fallback && fallback.name !== selectedDef.name) {
+        setSelectedName(fallback.name);
+        setIsLoading(true);
+      }
+      return next;
+    });
+  };
+
+  const recheck = () => {
+    if (cacheKey) {
+      try {
+        sessionStorage.removeItem(cacheKey);
+      } catch {
+        // Ignore storage errors.
+      }
+    }
+    // Bump runId: the check effect re-runs (it resets health/checking itself).
+    setRunId((n) => n + 1);
+  };
+
   return (
     <div className="flex flex-col w-full h-full flex-1 relative bg-black">
-      
+
       {/* Player Frame */}
       <div className="relative w-full flex-1 min-h-[40vh] md:min-h-[85vh] bg-black overflow-hidden group">
-        
+
         {isLoading && (
           <div className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-black">
             <Loader2 className="w-10 h-10 text-red-500 animate-spin mb-3" />
-            <p className="text-white/50 text-xs font-medium">Loading Server {selectedServer + 1}...</p>
+            <p className="text-white/50 text-xs font-medium">Loading {selectedDef.name}...</p>
           </div>
         )}
         <iframe
+          key={`${selectedDef.name}-${tmdbId}-${mediaType}-${season}-${episode}`}
           ref={iframeRef}
-          src={tmdbId ? SERVERS[selectedServer].url(tmdbId, mediaType === "tv", season, episode) : ""}
+          src={tmdbId ? selectedDef.url(tmdbId, isTv, season, episode) : ""}
           onLoad={() => setIsLoading(false)}
+          onError={handleIframeError}
           className="absolute inset-0 w-full h-full border-none z-10"
           allowFullScreen
           frameBorder="0"
@@ -85,28 +228,61 @@ function MyPlayer({ src, title, thumbnails, tmdbId, mediaType, season = 1, episo
 
       {/* Control Bar (Servers & Details) */}
       <div className="bg-[#0f0f0f] border-t border-white/5 w-full flex flex-col justify-center px-4 md:px-8 py-3 z-20">
-        
+
         {/* Top Row: Sources & Share */}
         <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 relative">
           <div className="flex items-center space-x-3 overflow-x-auto scrollbar-hide w-full md:w-auto pr-8">
             <div className="flex items-center text-white/50 shrink-0 font-medium">
               <Server className="h-4 w-4 mr-2" />
               <span className="text-[11px] md:text-xs font-bold uppercase tracking-wider">Server</span>
+              <span className="ml-2 text-[10px] md:text-[11px] font-medium normal-case tracking-normal">
+                {checking ? (
+                  <span className="inline-flex items-center gap-1">
+                    <Loader2 className="w-3 h-3 animate-spin" /> Checking...
+                  </span>
+                ) : (
+                  <span>
+                    {workingCount}/{ALL_SERVERS.length} working
+                    {deadCount > 0 ? ` · ${deadCount} dead hidden` : ""}
+                  </span>
+                )}
+              </span>
             </div>
-            <div className="flex items-center gap-2 shrink-0 pr-4">
-              {SERVERS.map((server, idx) => (
+            <div className="flex items-center gap-2 shrink-0 pr-4 flex-wrap">
+              {visible.map((server) => {
+                const h = health[server.name];
+                const isActive = selectedName === server.name;
+                return (
+                  <button
+                    key={server.name}
+                    onClick={() => setSelectedName(server.name)}
+                    title={`${server.name}${server.hindi ? " · Hindi" : ""} · ${server.ads} ads${h?.latencyMs != null ? ` · ${h.latencyMs}ms` : ""}`}
+                    className={`px-3 py-1.5 rounded-lg text-xs md:text-[13px] font-bold transition-all whitespace-nowrap inline-flex items-center gap-1.5 ${
+                      isActive
+                        ? "bg-red-600 text-white shadow-[0_0_15px_rgba(220,38,38,0.3)]"
+                        : "bg-white/5 text-white/60 hover:text-white hover:bg-white/10"
+                    }`}
+                  >
+                    <span
+                      className={`w-1.5 h-1.5 rounded-full ${
+                        h?.state === "working" ? "bg-green-400" : h?.state === "dead" ? "bg-red-500" : "bg-yellow-400 animate-pulse"
+                      }`}
+                    />
+                    {server.name}
+                    {server.hindi && (
+                      <span className="text-[9px] font-extrabold px-1 rounded bg-white/10">HI</span>
+                    )}
+                  </button>
+                );
+              })}
+              {!checking && workingCount === 0 && deadCount > 0 && (
                 <button
-                  key={server.name}
-                  onClick={() => setSelectedServer(idx)}
-                  className={`px-4 py-1.5 rounded-lg text-xs md:text-[13px] font-bold transition-all whitespace-nowrap ${
-                    selectedServer === idx
-                      ? "bg-red-600 text-white shadow-[0_0_15px_rgba(220,38,38,0.3)]"
-                      : "bg-transparent text-white/60 hover:text-white"
-                  }`}
+                  onClick={recheck}
+                  className="px-3 py-1.5 rounded-lg text-xs font-bold bg-white/5 text-white/60 hover:text-white hover:bg-white/10 whitespace-nowrap"
                 >
-                  {idx + 1}
+                  Retry check
                 </button>
-              ))}
+              )}
             </div>
           </div>
 

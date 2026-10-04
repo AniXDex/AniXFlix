@@ -3,14 +3,17 @@ import { tmdb } from "@/lib/tmdb";
 import { mapTmdbToAnix } from "@/lib/mapTmdbToAnix";
 
 export async function getPlayPageData(tmdbId: string, type: "tv" | "movie", season: number, episode: number) {
-  const tmdbData = await tmdb.getDetails(type, tmdbId);
+  // Parallel: details + season fetch run together instead of sequentially.
+  const [tmdbData, seasonData] = await Promise.all([
+    tmdb.getDetails(type, tmdbId),
+    type === "tv" ? tmdb.getSeasonDetails(tmdbId, season) : Promise.resolve(null),
+  ]);
   if (!tmdbData || tmdbData.success === false) return null;
 
   let episodes: any[] = [];
   let currentEpisodeData = null as any;
 
   if (type === "tv") {
-    const seasonData = await tmdb.getSeasonDetails(tmdbId, season);
     episodes = seasonData?.episodes || [];
     currentEpisodeData = episodes.find((ep: any) => ep.episode_number === episode) || episodes[0];
   }

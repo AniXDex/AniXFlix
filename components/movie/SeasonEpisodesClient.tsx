@@ -5,7 +5,7 @@ import SafeImage from "@/components/SafeImage";
 import { useRouter } from "next/navigation";
 import { ChevronDown, Search } from "lucide-react";
 import { getSeasonEpisodes } from "@/app/actions/tv";
-import { PLAYBACK_KEY } from "@/lib/playback";
+import { PLAYBACK_KEY, PlaybackData, buildPlayHref } from "@/lib/playback";
 
 interface Season {
   id: number;
@@ -127,8 +127,9 @@ export default function SeasonEpisodesClient({ movieId, seasons, initialEpisodes
           <>
             {filteredEpisodes.slice(0, visibleCount).map((ep: any) => {
               const handlePlay = () => {
-                sessionStorage.setItem(PLAYBACK_KEY, JSON.stringify({ tmdbId: movieId, mediaType: "tv", season: selectedSeason, episode: ep.episode_number }));
-                router.push("/play");
+                const payload = { tmdbId: movieId, mediaType: "tv", season: selectedSeason, episode: ep.episode_number };
+                sessionStorage.setItem(PLAYBACK_KEY, JSON.stringify(payload));
+                router.push(buildPlayHref(payload as PlaybackData));
               };
               return (
               <button
