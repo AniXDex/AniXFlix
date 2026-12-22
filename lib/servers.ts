@@ -1,6 +1,6 @@
 // Canonical movie/TV embed server list (plain module — safe to import anywhere).
 // Deduped by backend URL: each entry is a unique stream source.
-// List order sets the default before health results arrive.
+// The player sets playback order independently of health check completion.
 
 export type AdsLevel = "low" | "medium" | "high";
 

@@ -4,9 +4,11 @@ import { useCallback, useEffect, useState } from "react";
 import { Loader2, Server } from "lucide-react";
 import { ALL_SERVERS, type ServerHealth } from "@/lib/servers";
 
-// These embeds played in browser tests. Generic HTML wrappers can respond
-// faster than the actual players, even when their nested video is missing.
-const preferred = new Set(["NXShA", "ScreenScape Hindi", "ScreenScape"]);
+// Server-side checks can fail even when these embeds play in the browser.
+const preferred = ["NXShA", "ModiPlay 1080p", "Filmu HD", "ScreenScape", "ScreenScape Hindi"];
+const secondary = ALL_SERVERS.filter((s) => !preferred.includes(s.name) && s.name !== "VIDOUT HD");
+const displayOrder = [...preferred, ...secondary.map((s) => s.name), "VIDOUT HD"];
+const servers = [...ALL_SERVERS].sort((a, b) => displayOrder.indexOf(a.name) - displayOrder.indexOf(b.name));
 
 interface PlayerProps {
   tmdbId: string;
@@ -40,15 +42,12 @@ function Player({ tmdbId, mediaType, season = 1, episode = 1, retry, onRetry }:
   const cacheKey = `anixflix_checks_v3:${query}`;
   const [results, setResults] = useState<ServerHealth[]>([]);
   const [checking, setChecking] = useState(true);
-  const [allowDefault, setAllowDefault] = useState(false);
   const [manual, setManual] = useState<string>();
   const [loaded, setLoaded] = useState<string>();
   const [failed, setFailed] = useState<string[]>([]);
 
   useEffect(() => {
     const controller = new AbortController();
-    // Start a default embed if the check endpoint is slow or being buffered.
-    const fallback = setTimeout(() => setAllowDefault(true), 500);
     const deadline = setTimeout(() => controller.abort(), 5000);
     let disposed = false;
     async function check() {
@@ -73,28 +72,20 @@ function Player({ tmdbId, mediaType, season = 1, episode = 1, retry, onRetry }:
       }
     }
     check().catch(() => { /* Keep partial results and manual choices. */ }).finally(() => {
-      clearTimeout(fallback);
       clearTimeout(deadline);
       if (!disposed) setChecking(false);
     });
     return () => {
       disposed = true;
-      clearTimeout(fallback);
       clearTimeout(deadline);
       controller.abort();
     };
   }, [cacheKey, query, retry]);
 
   const health = new Map(results.map((r) => [r.name, r]));
-  const available = ALL_SERVERS.filter((s) => !failed.includes(s.name) && health.get(s.name)?.working !== false);
   const working = results.filter((r) => r.working && !failed.includes(r.name));
-  const firstPreferred = working.find((r) => preferred.has(r.name));
-  const pendingPreferred = available.some((s) => preferred.has(s.name) && !health.has(s.name));
-  const fallback = available.find((s) => s.name === "NXShA") ?? available.find((s) => preferred.has(s.name)) ?? available[0];
-  // Results are in completion order. Preserve manual choices and loaded frames.
-  const selectedName = manual ?? loaded ?? firstPreferred?.name
-    ?? ((!checking || !pendingPreferred) ? working[0]?.name : undefined)
-    ?? ((!checking || allowDefault) ? fallback?.name : undefined);
+  const selectedName = manual ?? loaded ?? preferred.find((name) => !failed.includes(name))
+    ?? working.find((r) => secondary.some((s) => s.name === r.name))?.name;
   const selected = ALL_SERVERS.find((s) => s.name === selectedName);
   const loading = selected && loaded !== selected.name;
 
@@ -139,11 +130,9 @@ function Player({ tmdbId, mediaType, season = 1, episode = 1, retry, onRetry }:
       <div className="bg-[#0f0f0f] border-t border-white/5 w-full px-4 md:px-8 py-3 flex flex-wrap items-center gap-2">
         <span className="inline-flex items-center gap-2 text-white/60 text-xs font-medium">
           <Server className="h-4 w-4" /> Server
-          {checking && <Loader2 className="w-3 h-3 animate-spin" />}
-          {working.length}/{ALL_SERVERS.length} embed pages responded
         </span>
-        {!checking && working.length < ALL_SERVERS.length && <button onClick={onRetry} className="text-xs text-white underline">Retry check</button>}
-        {ALL_SERVERS.map((server) => {
+        {!checking && !selected && <button onClick={onRetry} className="text-xs text-white underline">Retry check</button>}
+        {servers.map((server) => {
           const result = health.get(server.name);
           const unverified = failed.includes(server.name) || result?.working === false;
           return (

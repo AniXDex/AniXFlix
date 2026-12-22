@@ -91,6 +91,18 @@ export const useStore = create<StoreState>()(
     }),
     {
       name: 'anixflix-storage',
+      merge: (persisted, current) => {
+        const saved = persisted as Partial<StoreState> | undefined;
+        const supported = (item: { mediaType?: string }) =>
+          item.mediaType == null || item.mediaType === 'movie' || item.mediaType === 'tv';
+        return {
+          ...current,
+          ...saved,
+          watchlist: (saved?.watchlist ?? current.watchlist).filter(supported),
+          history: (saved?.history ?? current.history).filter(supported),
+          continueWatching: (saved?.continueWatching ?? current.continueWatching).filter(supported),
+        };
+      },
     }
   )
 );

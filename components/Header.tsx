@@ -8,7 +8,6 @@ import {
   User,
   Film,
   Tv,
-  Wind,
   Signal,
   MonitorPlay,
   PartyPopper,
@@ -76,7 +75,7 @@ function Header() {
           >
             <div className="flex flex-col gap-3">
               <span className="text-[10px] font-bold text-white/40 uppercase tracking-widest pl-1">Content</span>
-              <div className="grid grid-cols-3 gap-2">
+              <div className="grid grid-cols-2 gap-2">
                 <Link href="/movies" className="flex flex-col items-center gap-2 group">
                   <div className="w-14 h-14 rounded-2xl border border-white/5 flex items-center justify-center bg-transparent group-hover:bg-white/5 transition-colors">
                      <Film size={24} className="text-red-500" />
@@ -88,12 +87,6 @@ function Header() {
                      <Tv size={24} className="text-red-500" />
                   </div>
                   <span className="text-[11px] text-white/80 group-hover:text-white font-medium">TV Shows</span>
-                </Link>
-                <Link href="/anime" className="flex flex-col items-center gap-2 group relative">
-                  <div className="w-14 h-14 rounded-2xl border border-red-500/20 flex items-center justify-center bg-red-950/20 group-hover:bg-red-900/30 transition-colors">
-                     <Wind size={24} className="text-red-500" />
-                  </div>
-                  <span className="text-[11px] text-white/80 group-hover:text-white font-medium">Anime</span>
                 </Link>
               </div>
             </div>
@@ -120,7 +113,7 @@ function Header() {
 
         <div className="w-[1px] h-6 bg-white/10 hidden md:block mx-1"></div>
 
-        <Link href={pathname.startsWith("/anime") ? "/search?filter=anime" : "/search"} className="text-white hover:text-white/80 transition-colors ml-1">
+        <Link href="/search" className="text-white hover:text-white/80 transition-colors ml-1">
           <Search size={22} />
         </Link>
 

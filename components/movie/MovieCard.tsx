@@ -32,7 +32,7 @@ function MovieCard({ movie, isPortrait = false, isResponsive = false, rank }: Pr
 
   return (
     <Link 
-      href={localMovie.mediaType === 'anime' ? `/anime/detail/${localMovie.publicId}` : `/detail/${localMovie.publicId}?v=${localMovie.mediaType === 'tv' ? 2 : 1}`} 
+      href={`/detail/${localMovie.publicId}?v=${localMovie.mediaType === 'tv' ? 2 : 1}`}
       className="group flex flex-col gap-3 w-full cursor-pointer"
     >
       {/* Poster Image Container */}

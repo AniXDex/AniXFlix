@@ -24,10 +24,10 @@ export function IconsClubLogo({
   fallbackText,
   ...props
 }: IconsClubLogoProps) {
-  const [error, setError] = useState(false);
+  const [failedUrl, setFailedUrl] = useState<string>();
   const logoUrl = getIconsClubUrl(name, { size, format, radius, gray, invert });
 
-  if (error && fallbackText) {
+  if (failedUrl === logoUrl && fallbackText) {
     return (
       <span
         className={`inline-flex items-center justify-center font-bold bg-white/10 text-white rounded ${className}`}
@@ -44,7 +44,7 @@ export function IconsClubLogo({
       alt={alt || `${name} logo`}
       width={size}
       height={size}
-      onError={() => setError(true)}
+      onError={() => setFailedUrl(logoUrl)}
       className={`inline-block object-contain max-w-full max-h-full transition-opacity duration-200 ${className}`}
       style={{ objectFit: "contain", ...style }}
       loading="lazy"

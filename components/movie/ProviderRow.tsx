@@ -96,7 +96,7 @@ function ProviderRow({ initialMovies, initialSeries }: Props) {
               >
                 <IconsClubLogo
                   name={activeProvider.iconSlug}
-                  size={64}
+                  size={24}
                   className="w-6 h-6 object-contain"
                   fallbackText={activeProvider.short}
                 />
@@ -116,7 +116,7 @@ function ProviderRow({ initialMovies, initialSeries }: Props) {
                     >
                       <IconsClubLogo
                         name={provider.iconSlug}
-                        size={64}
+                        size={24}
                         className="w-6 h-6 object-contain shrink-0"
                         fallbackText={provider.short}
                       />

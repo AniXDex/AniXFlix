@@ -4,7 +4,7 @@
   <br />
   <br />
 
-  **The ultimate next-generation open-source cinematic streaming platform and TMDB indexer — now with anime.**
+  **An open-source movie and TV directory powered by TMDB.**
 
   [![Next.js](https://img.shields.io/badge/Next.js-16-black?style=for-the-badge&logo=next.js)](https://nextjs.org/)
   [![React](https://img.shields.io/badge/React-19-blue?style=for-the-badge&logo=react)](https://react.dev/)
@@ -29,10 +29,7 @@
 
 **AniXFlix** is a state-of-the-art, high-performance streaming directory built with **Next.js App Router**, **React**, and **Tailwind CSS**.
 
-It has two catalog worlds:
-
-- 🎬 **Movies & TV** — metadata from the **TMDB API**, playback via curated third-party embed servers.
-- 🎌 **Anime** — metadata from **AniList**, streaming sources aggregated by the built-in **`anixanime`** provider layer (12 providers), served through Next.js API routes with an HLS proxy.
+The catalog uses the **TMDB API** for movie and TV metadata. Third-party providers handle playback in embedded players.
 
 > **Note:** AniXFlix is an indexer. It does **not** host, store, or stream any media files on its own servers.
 
@@ -42,12 +39,10 @@ It has two catalog worlds:
 
 - 🎨 **Premium Aesthetic**: Glassmorphism, dynamic gradients, micro-animations, and a responsive layout from mobile to 4K TVs.
 - 🎬 **Movies & TV Catalog**: Trending, popular, top-rated, cast details, similar content, and season/episode browsing powered by TMDB.
-- 🎌 **Anime Catalog**: AniList-powered discovery with episode lists, SUB/DUB toggle, and multi-provider failover (ReAnime, AniKoto, AnimeGG, AniNeko, AniBD + more).
 - ⚡ **Dynamic Image Proxy**: The `/api/images/[type]/[id]` route resolves titled English backdrops from TMDB on the fly via cache-controlled `302 Redirects` — fast loads, no rate-limit pressure, no UI flashes.
-- 📡 **HLS Proxy**: The `/api/anixanime/proxy` route rewrites HLS playlists/keys and subtitles so streams play in-browser with one custom player.
-- 🖥️ **Multi-Server Players**: One-tap server switching for both movies/TV (`components/player`) and anime (`AniXAnimePlayer` + `AniXCustomPlayer`).
+- 🖥️ **Multi-Server Player**: Switch between movie and TV providers while background checks run.
 - 💾 **Local-First State**: Watchlist, history, and continue-watching in Zustand + LocalStorage. Your data never leaves your device.
-- 🔍 **Global Search**: Instant debounced search modal across movies, TV, and anime.
+- 🔍 **Global Search**: Search movies and TV shows from the search page or modal.
 - 📱 **Mobile Optimized & APK Ready**: Responsive design plus a Flutter WebView wrapper in `AniXFlixApk/` (Android).
 
 ---
@@ -60,14 +55,11 @@ It has two catalog worlds:
 - **Language**: TypeScript
 - **Styling**: Tailwind CSS 4, shadcn/ui, Lucide icons
 - **State**: Zustand (persisted) for watchlist, history, and continue-watching
-- **Data Sources**: TMDB (movies/TV), AniList (anime metadata), `anixanime` scrapers (anime streams)
+- **Data Source**: TMDB for movie and TV metadata
 
 ### How Playback Works
 
-```text
-Movies/TV page  →  TMDB metadata  →  parallel embed checks  →  first responsive player iframe
-Anime watch page → /api/anixanime/episodes|watch → anixanime providers → HLS via /api/anixanime/proxy
-```
+The player opens NXShA immediately and checks all providers in parallel. If the iframe reports an error or times out, it tries ModiPlay, Filmu, ScreenScape, and ScreenScape Hindi in order, followed by other responsive providers. VIDOUT is available by manual selection only. A successful check indicates that an embed page responded; playback can still fail inside the iframe.
 
 ### Private Servers (local only)
 
@@ -137,21 +129,19 @@ Movie-server code that must **not** appear on the public GitHub lives in:
 
 ```text
 app/
-  (main)/            # pages: home, movies, series, search, detail, play, anime/…, history, my-list
+  (main)/            # pages: home, movies, series, search, detail, play, history, my-list
   actions/           # server actions: play, search, category, tv, provider
   api/
     movies/          # TMDB catalog endpoints (public base code)
     images/          # backdrop-resolver redirects (public base code)
-    anixanime/       # anime episodes/watch + HLS proxy (public)
+    servers/         # parallel embed checks for movies and TV episodes
 components/
   player/            # movie/TV player (MyPlayer, PlayClient, PlayerTabs)
-  anime/             # anime player, episode list, cards, rows
   movie/             # cards, rows, provider row, watchlist button
   ui/                # shadcn/ui primitives
-lib/                 # tmdb, anilist, mapTmdbToAnix, origin, playback, utils, iconsclub
+lib/                 # tmdb, servers, mapTmdbToAnix, origin, playback, utils, iconsclub
 store/               # zustand persisted store (watchlist/history/continue-watching)
-types/               # anime + shared types
-anixanime/           # anime provider layer: core/ + 12 providers/ + file worker entry
+types/               # shared types
 AniXFlixApk/         # Flutter WebView wrapper (Android)
 private-servers/     # ⛔ git-ignored: anixserver2 Express server (local only)
 public/              # logos, images, robots.txt
@@ -167,8 +157,7 @@ public/              # logos, images, robots.txt
 | `GET /api/movies/[movieId]` | Single title, movie-first then TV fallback (TMDB) |
 | `GET /api/movies/public/[publicId]` | Same lookup by public id (TMDB) |
 | `GET /api/images/[type]/[id]` | Best English backdrop → `302` to TMDB CDN |
-| `GET /api/anixanime/*` | Anime gateway: `search`, `map`, `episodes`, `watch`, `stream` |
-| `GET /api/anixanime/proxy?url=&referer=` | HLS/segment/subtitle proxy with playlist rewriting |
+| `GET /api/servers?id=&type=&season=&episode=` | Stream embed check results for a TMDB movie or TV episode |
 
 ---
 

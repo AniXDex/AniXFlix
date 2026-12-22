@@ -6,7 +6,7 @@ import { useStore } from "@/store/useStore";
 import { searchContent } from "@/app/actions/search";
 import { Movie } from "@/types/types";
 import SafeImage from "@/components/SafeImage";
-import { useRouter, usePathname } from "next/navigation";
+import { useRouter } from "next/navigation";
 
 interface SearchModalProps {
   isOpen: boolean;
@@ -18,19 +18,15 @@ export default function SearchModal({ isOpen, onClose }: SearchModalProps) {
   const { searchHistory, addSearchHistory, removeSearchHistory, clearSearchHistory } = useStore();
   
   const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState<"all" | "movie" | "tv" | "anime">("all");
+  const [filter, setFilter] = useState<"all" | "movie" | "tv">("all");
   const [results, setResults] = useState<Movie[]>([]);
   const [isSearching, setIsSearching] = useState(false);
   const [expandedId, setExpandedId] = useState<string | null>(null);
-  const pathname = usePathname();
 
   const inputRef = useRef<HTMLInputElement>(null);
   
   useEffect(() => {
     if (isOpen) {
-      if (pathname.startsWith("/anime")) {
-        setFilter("anime");
-      }
       setTimeout(() => inputRef.current?.focus(), 100);
       document.body.style.overflow = "hidden";
     } else {
@@ -86,7 +82,7 @@ export default function SearchModal({ isOpen, onClose }: SearchModalProps) {
           <h2 className="text-2xl font-bold text-white tracking-tight leading-none">Search</h2>
           <div className="flex items-center gap-2">
             <div className="flex items-center gap-1.5">
-              {(["all", "movie", "tv", "anime"] as const).map((f) => (
+              {(["all", "movie", "tv"] as const).map((f) => (
                 <button
                   key={f}
                   onClick={() => setFilter(f)}
@@ -96,7 +92,7 @@ export default function SearchModal({ isOpen, onClose }: SearchModalProps) {
                       : "bg-[#111111] border border-white/10 text-white/60 hover:bg-[#1a1a1a] hover:text-white/90"
                   }`}
                 >
-                  {f === "all" ? "All" : f === "movie" ? "Movies" : f === "tv" ? "TV Shows" : "Anime"}
+                  {f === "all" ? "All" : f === "movie" ? "Movies" : "TV Shows"}
                 </button>
               ))}
             </div>
@@ -188,7 +184,7 @@ export default function SearchModal({ isOpen, onClose }: SearchModalProps) {
                           onClick={(e) => { 
                             e.stopPropagation(); 
                             onClose(); 
-                            router.push((movie as any).mediaType === 'anime' ? `/anime/detail/${movie.publicId}` : `/detail/${movie.publicId}?v=${(movie as any).mediaType === 'tv' ? 2 : 1}`); 
+                            router.push(`/detail/${movie.publicId}?v=${movie.mediaType === 'tv' ? 2 : 1}`);
                           }}
                           className="px-4 py-2 bg-white/10 hover:bg-white/20 text-white rounded-lg text-[11px] font-bold flex items-center gap-1.5 transition-all duration-300 hover:scale-105 active:scale-95 shrink-0"
                         >
