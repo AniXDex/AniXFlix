@@ -5,7 +5,7 @@ const HEALTH_TTL_MS = 10 * 60 * 1000;
 const UA =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
 
-// Phrases that mean "this embed has no playable stream".
+// Detect common error pages. HTML alone cannot confirm video playback.
 // Checked ONLY in <title> (player JS bundles contain error-handling strings
 // like "movie not found", so body matching false-positives).
 const DEAD_MARKS = [
@@ -25,10 +25,9 @@ const DEAD_MARKS = [
   "origin is unreachable",
   "just a moment",
   "attention required",
-  "404",
 ];
 
-const cache = new Map<string, { at: number; data: ServerHealth[] }>();
+const cache = new Map<string, { expires: number; data: ServerHealth[] }>();
 
 async function probe(url: string, signal: AbortSignal): Promise<{ working: boolean; latencyMs: number }> {
   const started = Date.now();
@@ -36,13 +35,23 @@ async function probe(url: string, signal: AbortSignal): Promise<{ working: boole
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), PROBE_TIMEOUT_MS);
   try {
-    const res = await fetch(url, {
+    const requestPage = () => fetch(url, {
       signal: AbortSignal.any([signal, controller.signal]),
       headers: { "User-Agent": UA, Accept: "text/html" },
       redirect: "follow",
       cache: "no-store",
     });
+    // A connection reset can be transient. Both attempts share the original deadline.
+    const res = await requestPage().catch((error) => {
+      if (signal.aborted || controller.signal.aborted || !["ECONNRESET", "EAI_AGAIN", "UND_ERR_SOCKET"].includes(error?.cause?.code)) throw error;
+      return requestPage();
+    });
     if (!res.ok) return { working: false, latencyMs: latency() };
+    const ancestors = res.headers.get("content-security-policy")?.match(/(?:^|;)\s*frame-ancestors\s+([^;]+)/i)?.[1].trim();
+    if (ancestors === "'none'" || ancestors === "'self'" ||
+        (!ancestors && /^(deny|sameorigin)$/i.test(res.headers.get("x-frame-options") ?? ""))) {
+      return { working: false, latencyMs: latency() };
+    }
     if (!res.body) return { working: false, latencyMs: latency() };
     const reader = res.body.getReader();
     const decoder = new TextDecoder();
@@ -53,12 +62,13 @@ async function probe(url: string, signal: AbortSignal): Promise<{ working: boole
       text += decoder.decode(value.subarray(0, 12000), { stream: true });
       if (text.length >= 1024 && /<\/title>|<\/head>/i.test(text)) break;
     }
-    // Tiny shells carry no player.
-    if (text.length < 1024) return { working: false, latencyMs: latency() };
+    // A small HTML wrapper can bootstrap an entire player.
+    if (text.length < 1024 && !/<(?:script|video|iframe)\b/i.test(text)) return { working: false, latencyMs: latency() };
     // Dead markers are checked in <title> only: player bundles embed
     // error-handling strings ("movie not found") that false-positive in body.
     const title = (text.slice(0, 12000).match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] ?? "")
-      .toLowerCase();
+      .trim().toLowerCase();
+    if (/^(?:error\s+)?404(?:$|\s*[-:|]|\s+not found)/.test(title)) return { working: false, latencyMs: latency() };
     for (const mark of DEAD_MARKS) {
       if (title.includes(mark)) return { working: false, latencyMs: latency() };
     }
@@ -85,7 +95,7 @@ export function GET(request: Request) {
   const hit = cache.get(key);
   const headers = { "Content-Type": "application/x-ndjson", "Cache-Control": "no-store, no-transform", "X-Accel-Buffering": "no" };
   const line = (result: ServerHealth) => JSON.stringify(result) + "\n";
-  if (!params.has("retry") && hit && Date.now() - hit.at < HEALTH_TTL_MS) {
+  if (!params.has("retry") && hit && Date.now() < hit.expires) {
     return new Response(hit.data.map(line).join(""), { headers });
   }
 
@@ -104,7 +114,8 @@ export function GET(request: Request) {
       }));
       if (!signal.aborted && data.some((entry) => entry.working)) {
         if (cache.size >= 500) cache.delete(cache.keys().next().value!);
-        cache.set(key, { at: Date.now(), data });
+        const ttl = data.every((entry) => entry.working) ? HEALTH_TTL_MS : 60000;
+        cache.set(key, { expires: Date.now() + ttl, data });
       }
       if (!abort.signal.aborted) controller.close();
     },

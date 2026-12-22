@@ -4,6 +4,10 @@ import { useCallback, useEffect, useState } from "react";
 import { Loader2, Server } from "lucide-react";
 import { ALL_SERVERS, type ServerHealth } from "@/lib/servers";
 
+// These embeds played in browser tests. Generic HTML wrappers can respond
+// faster than the actual players, even when their nested video is missing.
+const preferred = new Set(["NXShA", "ScreenScape Hindi", "ScreenScape"]);
+
 interface PlayerProps {
   tmdbId: string;
   mediaType: "tv" | "movie";
@@ -33,7 +37,7 @@ export default function MyPlayer(props: PlayerProps) {
 function Player({ tmdbId, mediaType, season = 1, episode = 1, retry, onRetry }:
   PlayerProps & { retry: boolean; onRetry: () => void }) {
   const query = new URLSearchParams({ id: tmdbId, type: mediaType, season: String(season), episode: String(episode) }).toString();
-  const cacheKey = `anixflix_checks_v2:${query}`;
+  const cacheKey = `anixflix_checks_v3:${query}`;
   const [results, setResults] = useState<ServerHealth[]>([]);
   const [checking, setChecking] = useState(true);
   const [allowDefault, setAllowDefault] = useState(false);
@@ -51,7 +55,7 @@ function Player({ tmdbId, mediaType, season = 1, episode = 1, retry, onRetry }:
       try {
         if (retry) sessionStorage.removeItem(cacheKey);
         const cached = JSON.parse(sessionStorage.getItem(cacheKey) ?? "null");
-        if (!retry && cached?.expires > Date.now() && Array.isArray(cached.results)) {
+        if (!retry && cached?.expires > Date.now() && Array.isArray(cached.results) && cached.results.length === ALL_SERVERS.length) {
           setResults(cached.results);
           return;
         }
@@ -64,7 +68,8 @@ function Player({ tmdbId, mediaType, season = 1, episode = 1, retry, onRetry }:
         setResults([...entries]);
       });
       if (!disposed && entries.length === ALL_SERVERS.length && entries.some((r) => r.working)) {
-        sessionStorage.setItem(cacheKey, JSON.stringify({ expires: Date.now() + 600000, results: entries }));
+        const ttl = entries.every((r) => r.working) ? 600000 : 60000;
+        sessionStorage.setItem(cacheKey, JSON.stringify({ expires: Date.now() + ttl, results: entries }));
       }
     }
     check().catch(() => { /* Keep partial results and manual choices. */ }).finally(() => {
@@ -83,9 +88,13 @@ function Player({ tmdbId, mediaType, season = 1, episode = 1, retry, onRetry }:
   const health = new Map(results.map((r) => [r.name, r]));
   const available = ALL_SERVERS.filter((s) => !failed.includes(s.name) && health.get(s.name)?.working !== false);
   const working = results.filter((r) => r.working && !failed.includes(r.name));
+  const firstPreferred = working.find((r) => preferred.has(r.name));
+  const pendingPreferred = available.some((s) => preferred.has(s.name) && !health.has(s.name));
+  const fallback = available.find((s) => s.name === "NXShA") ?? available.find((s) => preferred.has(s.name)) ?? available[0];
   // Results are in completion order. Preserve manual choices and loaded frames.
-  const selectedName = manual ?? (available.some((s) => s.name === loaded) ? loaded : undefined)
-    ?? working[0]?.name ?? ((!checking || allowDefault) ? available[0]?.name : undefined);
+  const selectedName = manual ?? loaded ?? firstPreferred?.name
+    ?? ((!checking || !pendingPreferred) ? working[0]?.name : undefined)
+    ?? ((!checking || allowDefault) ? fallback?.name : undefined);
   const selected = ALL_SERVERS.find((s) => s.name === selectedName);
   const loading = selected && loaded !== selected.name;
 
@@ -98,10 +107,10 @@ function Player({ tmdbId, mediaType, season = 1, episode = 1, retry, onRetry }:
   }, [selected, cacheKey]);
 
   useEffect(() => {
-    if (!loading) return;
+    if (!loading || manual) return;
     const timer = setTimeout(failSource, 8000);
     return () => clearTimeout(timer);
-  }, [loading, failSource]);
+  }, [loading, manual, failSource]);
 
   return (
     <div className="flex flex-col w-full h-full flex-1 relative bg-black">
@@ -131,13 +140,12 @@ function Player({ tmdbId, mediaType, season = 1, episode = 1, retry, onRetry }:
         <span className="inline-flex items-center gap-2 text-white/60 text-xs font-medium">
           <Server className="h-4 w-4" /> Server
           {checking && <Loader2 className="w-3 h-3 animate-spin" />}
-          {working.length}/{ALL_SERVERS.length} responsive
+          {working.length}/{ALL_SERVERS.length} embed pages responded
         </span>
-        {!checking && !working.length && <button onClick={onRetry} className="text-xs text-white underline">Retry check</button>}
+        {!checking && working.length < ALL_SERVERS.length && <button onClick={onRetry} className="text-xs text-white underline">Retry check</button>}
         {ALL_SERVERS.map((server) => {
           const result = health.get(server.name);
-          const dead = failed.includes(server.name) || result?.working === false;
-          if (dead && working.length && server !== selected) return null;
+          const unverified = failed.includes(server.name) || result?.working === false;
           return (
             <button key={server.name}
               onClick={() => {
@@ -145,12 +153,12 @@ function Player({ tmdbId, mediaType, season = 1, episode = 1, retry, onRetry }:
                 setFailed((prev) => prev.filter((name) => name !== server.name));
                 setManual(server.name);
               }}
-              title={`${server.name}${server.hindi ? " · Hindi" : ""} · ${server.ads} ads${result ? ` · ${result.latencyMs}ms` : ""}`}
+              title={`${server.name}${server.hindi ? " · Hindi" : ""}${server.ads ? ` · ${server.ads} ads` : ""}${unverified ? " · Unverified, try manually" : result ? ` · ${result.latencyMs}ms` : ""}`}
               className={`px-3 py-1.5 rounded-lg text-xs md:text-[13px] font-bold whitespace-nowrap inline-flex items-center gap-1.5 ${
                 server === selected ? "bg-red-600 text-white" : "bg-white/5 text-white/60 hover:text-white hover:bg-white/10"
               }`}
             >
-              <span className={`w-1.5 h-1.5 rounded-full ${dead ? "bg-red-500" : result ? "bg-green-400" : checking ? "bg-yellow-400 animate-pulse" : "bg-gray-400"}`} />
+              <span className={`w-1.5 h-1.5 rounded-full ${unverified ? "bg-gray-400" : result ? "bg-green-400" : checking ? "bg-yellow-400 animate-pulse" : "bg-gray-400"}`} />
               {server.name}
               {server.hindi && <span className="text-[9px] font-extrabold px-1 rounded bg-white/10">HI</span>}
             </button>

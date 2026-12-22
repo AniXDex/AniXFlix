@@ -7,7 +7,7 @@ export type AdsLevel = "low" | "medium" | "high";
 export interface ServerDef {
   name: string;
   hindi: boolean;
-  ads: AdsLevel;
+  ads?: AdsLevel;
   priority: number;
   url: (id: string, isTv: boolean, s?: number, e?: number) => string;
 }
@@ -25,6 +25,15 @@ export const ALL_SERVERS: ServerDef[] = [
   { name: "Bingr HD", hindi: false, ads: "high", priority: 8, url: (id: string, isTv: boolean, s = 1, e = 1) => isTv ? `https://bingr.one/watch/tv/${id}/${s}/${e}` : `https://bingr.one/watch/movie/${id}` },
   { name: "Filmu HD", hindi: false, ads: "high", priority: 9, url: (id: string, isTv: boolean, s = 1, e = 1) => isTv ? `https://embed.filmu.in/tv/${id}/${s}/${e}` : `https://embed.filmu.in/movie/${id}` },
   { name: "VidBolt HD", hindi: false, ads: "high", priority: 10, url: (id: string, isTv: boolean, s = 1, e = 1) => isTv ? `https://vidbolt.xyz/tv/${id}/${s}/${e}` : `https://vidbolt.xyz/movie/${id}` },
+  {
+    name: "NXShA",
+    hindi: false,
+    priority: 11,
+    url: (id, isTv, season = 1, episode = 1) => {
+      const path = isTv ? `tv/${id}/${season}/${episode}` : `movie/${id}`;
+      return `https://web.nxsha.app/embed/${path}?autoplay=true&sub=en`;
+    },
+  },
 ];
 
 export interface ServerHealth {
