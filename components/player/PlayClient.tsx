@@ -139,9 +139,7 @@ export default function PlayClient() {
     <div className="flex flex-col min-h-screen bg-[#09090b] relative pt-20">
       {mappedMovie && <HistoryTracker movie={mappedMovie} />}
       <MyPlayer
-        src=""
-        title=""
-        thumbnails={[]}
+        key={`${data.mediaType}:${data.tmdbId}:${data.season}:${data.episode}`}
         tmdbId={data.tmdbId}
         mediaType={data.mediaType}
         season={data.season}

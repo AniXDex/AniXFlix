@@ -1,7 +1,6 @@
 // Canonical movie/TV embed server list (plain module — safe to import anywhere).
 // Deduped by backend URL: each entry is a unique stream source.
-// Hindi-first ranking metadata lives here so the player and the health
-// check share one source of truth.
+// List order sets the default before health results arrive.
 
 export type AdsLevel = "low" | "medium" | "high";
 
@@ -14,8 +13,6 @@ export interface ServerDef {
 }
 
 export const ALL_SERVERS: ServerDef[] = [
-  // Own custom player - ad-free, mixed audio
-  { name: "AnixHub", hindi: true, ads: "low", priority: 0, url: (id: string, isTv: boolean, s = 1, e = 1) => isTv ? `https://anixhub-stream.vercel.app/?tmdb_id=${id}&media_type=tv&season=${s}&episode=${e}` : `https://anixhub-stream.vercel.app/?tmdb_id=${id}&media_type=movie` },
   // Hindi-first mirrors
   { name: "ModiPlay 1080p", hindi: true, ads: "low", priority: 1, url: (id: string, isTv: boolean, s = 1, e = 1) => isTv ? `https://rozgarlelo.modiplay.xyz/embed/tmdb/tv?id=${id}&s=${s}&e=${e}` : `https://rozgarlelo.modiplay.xyz/embed/tmdb/movie?id=${id}` },
   { name: "ScreenScape Hindi", hindi: true, ads: "low", priority: 2, url: (id: string, isTv: boolean, s = 1, e = 1) => isTv ? `https://screenscape.me/embed?tmdb=${id}&type=tv&s=${s}&e=${e}&lan=hindi` : `https://screenscape.me/embed?tmdb=${id}&type=movie&lan=hindi` },
@@ -30,10 +27,8 @@ export const ALL_SERVERS: ServerDef[] = [
   { name: "VidBolt HD", hindi: false, ads: "high", priority: 10, url: (id: string, isTv: boolean, s = 1, e = 1) => isTv ? `https://vidbolt.xyz/tv/${id}/${s}/${e}` : `https://vidbolt.xyz/movie/${id}` },
 ];
 
-export const ADS_SCORE: Record<AdsLevel, number> = { low: 0, medium: 20, high: 40 };
-
-export function rankScore(def: ServerDef, latencyMs?: number): number {
-  const hindiScore = def.hindi ? 0 : 100;
-  const latencyScore = latencyMs == null ? 50 : Math.min(latencyMs / 1000, 60);
-  return hindiScore + ADS_SCORE[def.ads] + def.priority + latencyScore;
+export interface ServerHealth {
+  name: string;
+  working: boolean;
+  latencyMs: number;
 }

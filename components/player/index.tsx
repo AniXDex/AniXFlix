@@ -1,300 +1,162 @@
 "use client";
-import React, { useState, useEffect, useRef, useMemo } from "react";
-import { Server, ChevronRight, Loader2 } from "lucide-react";
-import { ALL_SERVERS, rankScore } from "@/lib/servers";
-import { checkServers } from "@/app/actions/servers";
 
-interface ThumbnailEntry {
-  url: string;
-  startTime: number;
-  endTime: number;
-}
+import { useCallback, useEffect, useState } from "react";
+import { Loader2, Server } from "lucide-react";
+import { ALL_SERVERS, type ServerHealth } from "@/lib/servers";
 
-interface MyPlayerProps {
-  src: string;
-  title: string;
-  thumbnails: ThumbnailEntry[];
-  tmdbId?: string;
-  mediaType?: "tv" | "movie";
+interface PlayerProps {
+  tmdbId: string;
+  mediaType: "tv" | "movie";
   season?: number;
   episode?: number;
 }
 
-type HealthState = "checking" | "working" | "dead";
-interface HealthEntry {
-  state: HealthState;
-  latencyMs?: number;
+async function readChecks(url: string, signal: AbortSignal, report: (result: ServerHealth) => void) {
+  const response = await fetch(url, { signal });
+  if (!response.ok || !response.body) throw new Error("Source check unavailable");
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+  let pending = "";
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    const lines = (pending + value).split("\n");
+    pending = lines.pop()!;
+    for (const line of lines) if (line) report(JSON.parse(line));
+  }
 }
 
-const HEALTH_CACHE_TTL_MS = 10 * 60 * 1000;
+export default function MyPlayer(props: PlayerProps) {
+  const [attempt, setAttempt] = useState(0);
+  return <Player key={attempt} {...props} retry={attempt > 0} onRetry={() => setAttempt(attempt + 1)} />;
+}
 
-function MyPlayer({ src, title, thumbnails, tmdbId, mediaType, season = 1, episode = 1 }: MyPlayerProps) {
-  const [selectedName, setSelectedName] = useState<string>(ALL_SERVERS[0].name);
-  const [isMouseIdle, setIsMouseIdle] = useState(false);
-  const [isLoading, setIsLoading] = useState(true);
-  const [health, setHealth] = useState<Record<string, HealthEntry>>({});
-  const [checking, setChecking] = useState(false);
-  const [runId, setRunId] = useState(0);
-  const iframeRef = useRef<HTMLIFrameElement>(null);
+function Player({ tmdbId, mediaType, season = 1, episode = 1, retry, onRetry }:
+  PlayerProps & { retry: boolean; onRetry: () => void }) {
+  const query = new URLSearchParams({ id: tmdbId, type: mediaType, season: String(season), episode: String(episode) }).toString();
+  const cacheKey = `anixflix_checks_v2:${query}`;
+  const [results, setResults] = useState<ServerHealth[]>([]);
+  const [checking, setChecking] = useState(true);
+  const [allowDefault, setAllowDefault] = useState(false);
+  const [manual, setManual] = useState<string>();
+  const [loaded, setLoaded] = useState<string>();
+  const [failed, setFailed] = useState<string[]>([]);
 
-  const isTv = mediaType === "tv";
-  const cacheKey = tmdbId ? `anixflix_server_health_${tmdbId}_${mediaType}_${season}_${episode}` : null;
+  useEffect(() => {
+    const controller = new AbortController();
+    // Start a default embed if the check endpoint is slow or being buffered.
+    const fallback = setTimeout(() => setAllowDefault(true), 500);
+    const deadline = setTimeout(() => controller.abort(), 5000);
+    let disposed = false;
+    async function check() {
+      try {
+        if (retry) sessionStorage.removeItem(cacheKey);
+        const cached = JSON.parse(sessionStorage.getItem(cacheKey) ?? "null");
+        if (!retry && cached?.expires > Date.now() && Array.isArray(cached.results)) {
+          setResults(cached.results);
+          return;
+        }
+      } catch { /* Storage may be disabled. */ }
 
-  // Shortlist + rank: working servers only, Hindi + low-ads first, then latency.
-  const ordered = useMemo(() => {
-    return [...ALL_SERVERS].sort((a, b) => {
-      const ha = health[a.name];
-      const hb = health[b.name];
-      const sa = ha?.state === "dead" ? 1 : 0;
-      const sb = hb?.state === "dead" ? 1 : 0;
-      if (sa !== sb) return sa - sb;
-      return rankScore(a, ha?.latencyMs) - rankScore(b, hb?.latencyMs);
+      const entries: ServerHealth[] = [];
+      await readChecks(`/api/servers?${query}${retry ? "&retry=1" : ""}`, controller.signal, (entry) => {
+        if (disposed) return;
+        entries.push(entry);
+        setResults([...entries]);
+      });
+      if (!disposed && entries.length === ALL_SERVERS.length && entries.some((r) => r.working)) {
+        sessionStorage.setItem(cacheKey, JSON.stringify({ expires: Date.now() + 600000, results: entries }));
+      }
+    }
+    check().catch(() => { /* Keep partial results and manual choices. */ }).finally(() => {
+      clearTimeout(fallback);
+      clearTimeout(deadline);
+      if (!disposed) setChecking(false);
     });
-  }, [health]);
-
-  const visible = useMemo(() => {
-    const working = ordered.filter((s) => health[s.name]?.state === "working");
-    // While checking, show priority order (Hindi first). After the check,
-    // show ONLY servers with a playable stream. If none work, fall back.
-    if (working.length > 0) return working;
-    const anyDead = Object.values(health).some((h) => h.state === "dead");
-    if (!checking && anyDead) {
-      return ordered.filter((s) => health[s.name]?.state !== "dead");
-    }
-    return ordered;
-  }, [ordered, health, checking]);
-
-  const selectedDef = useMemo(
-    () => ALL_SERVERS.find((s) => s.name === selectedName) ?? visible[0] ?? ALL_SERVERS[0],
-    [selectedName, visible]
-  );
-  const workingCount = useMemo(
-    () => Object.values(health).filter((h) => h.state === "working").length,
-    [health]
-  );
-  const deadCount = useMemo(
-    () => Object.values(health).filter((h) => h.state === "dead").length,
-    [health]
-  );
-
-  // Content-aware check: server validates each embed serves a playable page
-  // for THIS title. One roundtrip, cached server-side + in session.
-  useEffect(() => {
-    if (!tmdbId) return;
-    let cancelled = false;
-
-    if (cacheKey) {
-      try {
-        const raw = sessionStorage.getItem(cacheKey);
-        if (raw) {
-          const cached = JSON.parse(raw) as { at: number; health: Record<string, HealthEntry> };
-          if (Date.now() - cached.at < HEALTH_CACHE_TTL_MS && cached.health) {
-            setHealth(cached.health);
-            const firstWorking = [...ALL_SERVERS]
-              .sort((a, b) => rankScore(a, cached.health[a.name]?.latencyMs) - rankScore(b, cached.health[b.name]?.latencyMs))
-              .find((s) => cached.health[s.name]?.state === "working");
-            if (firstWorking) setSelectedName(firstWorking.name);
-            setIsLoading(true);
-            return;
-          }
-        }
-      } catch {
-        // Corrupt cache -> fall through to fresh check.
-      }
-    }
-
-    setChecking(true);
-    setIsLoading(true);
-    const initial: Record<string, HealthEntry> = {};
-    for (const s of ALL_SERVERS) initial[s.name] = { state: "checking" };
-    setHealth(initial);
-
-    (async () => {
-      try {
-        const result = await checkServers(tmdbId, mediaType ?? "movie", season, episode);
-        if (cancelled) return;
-        const next: Record<string, HealthEntry> = {};
-        for (const r of result) {
-          next[r.name] = r.working
-            ? { state: "working", latencyMs: r.latencyMs }
-            : { state: "dead", latencyMs: r.latencyMs };
-        }
-        setHealth(next);
-        const ranked = [...ALL_SERVERS].sort(
-          (a, b) => rankScore(a, next[a.name]?.latencyMs) - rankScore(b, next[b.name]?.latencyMs)
-        );
-        const best = ranked.find((s) => next[s.name]?.state === "working") ?? ranked[0];
-        if (best) setSelectedName(best.name);
-        if (cacheKey) {
-          try {
-            sessionStorage.setItem(cacheKey, JSON.stringify({ at: Date.now(), health: next }));
-          } catch {
-            // Storage full / blocked -> check still works, just uncached.
-          }
-        }
-      } catch {
-        if (!cancelled) {
-          // Check service failed: show all servers rather than a blank list.
-          setHealth({});
-        }
-      } finally {
-        if (!cancelled) {
-          setChecking(false);
-          setIsLoading(true);
-        }
-      }
-    })();
-
     return () => {
-      cancelled = true;
+      disposed = true;
+      clearTimeout(fallback);
+      clearTimeout(deadline);
+      controller.abort();
     };
-  }, [tmdbId, mediaType, season, episode, runId]);
+  }, [cacheKey, query, retry]);
+
+  const health = new Map(results.map((r) => [r.name, r]));
+  const available = ALL_SERVERS.filter((s) => !failed.includes(s.name) && health.get(s.name)?.working !== false);
+  const working = results.filter((r) => r.working && !failed.includes(r.name));
+  // Results are in completion order. Preserve manual choices and loaded frames.
+  const selectedName = manual ?? (available.some((s) => s.name === loaded) ? loaded : undefined)
+    ?? working[0]?.name ?? ((!checking || allowDefault) ? available[0]?.name : undefined);
+  const selected = ALL_SERVERS.find((s) => s.name === selectedName);
+  const loading = selected && loaded !== selected.name;
+
+  const failSource = useCallback(() => {
+    if (!selected) return;
+    setFailed((prev) => [...prev, selected.name]);
+    setLoaded(undefined);
+    setManual(undefined);
+    try { sessionStorage.removeItem(cacheKey); } catch { /* Storage may be disabled. */ }
+  }, [selected, cacheKey]);
 
   useEffect(() => {
-    setIsLoading(true);
-  }, [selectedName]);
-
-  useEffect(() => {
-    let timeout: NodeJS.Timeout;
-    const handleMouseMove = () => {
-      setIsMouseIdle(false);
-      clearTimeout(timeout);
-      timeout = setTimeout(() => setIsMouseIdle(true), 3000);
-    };
-
-    window.addEventListener("mousemove", handleMouseMove);
-    return () => {
-      window.removeEventListener("mousemove", handleMouseMove);
-      clearTimeout(timeout);
-    };
-  }, []);
-
-  // If the active iframe errors, mark it dead and auto-advance to the next
-  // working server so the user only ever sees players with content.
-  const handleIframeError = () => {
-    setHealth((prev) => {
-      if (prev[selectedDef.name]?.state === "dead") return prev;
-      const next: Record<string, HealthEntry> = { ...prev, [selectedDef.name]: { state: "dead" } };
-      const ranked = [...ALL_SERVERS].sort(
-        (a, b) => rankScore(a, next[a.name]?.latencyMs) - rankScore(b, next[b.name]?.latencyMs)
-      );
-      const fallback = ranked.find((s) => next[s.name]?.state === "working");
-      if (fallback && fallback.name !== selectedDef.name) {
-        setSelectedName(fallback.name);
-        setIsLoading(true);
-      }
-      return next;
-    });
-  };
-
-  const recheck = () => {
-    if (cacheKey) {
-      try {
-        sessionStorage.removeItem(cacheKey);
-      } catch {
-        // Ignore storage errors.
-      }
-    }
-    // Bump runId: the check effect re-runs (it resets health/checking itself).
-    setRunId((n) => n + 1);
-  };
+    if (!loading) return;
+    const timer = setTimeout(failSource, 8000);
+    return () => clearTimeout(timer);
+  }, [loading, failSource]);
 
   return (
     <div className="flex flex-col w-full h-full flex-1 relative bg-black">
-
-      {/* Player Frame */}
-      <div className="relative w-full flex-1 min-h-[40vh] md:min-h-[85vh] bg-black overflow-hidden group">
-
-        {isLoading && (
+      <div className="relative w-full flex-1 min-h-[40vh] md:min-h-[85vh] bg-black overflow-hidden">
+        {(!selected || loading) && (
           <div className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-black">
-            <Loader2 className="w-10 h-10 text-red-500 animate-spin mb-3" />
-            <p className="text-white/50 text-xs font-medium">Loading {selectedDef.name}...</p>
+            {(checking || loading) && <Loader2 className="w-10 h-10 text-red-500 animate-spin mb-3" />}
+            <p className="text-white/60 text-xs font-medium">
+              {selected ? `Loading ${selected.name}...` : checking ? "Checking sources..." : "No responsive source. Retry or choose a server below."}
+            </p>
           </div>
         )}
-        <iframe
-          key={`${selectedDef.name}-${tmdbId}-${mediaType}-${season}-${episode}`}
-          ref={iframeRef}
-          src={tmdbId ? selectedDef.url(tmdbId, isTv, season, episode) : ""}
-          onLoad={() => setIsLoading(false)}
-          onError={handleIframeError}
+        {selected && <iframe
+          key={selected.name}
+          title={selected.name}
+          src={selected.url(tmdbId, mediaType === "tv", season, episode)}
+          onLoad={() => setLoaded(selected.name)}
+          onError={failSource}
           className="absolute inset-0 w-full h-full border-none z-10"
           allowFullScreen
-          frameBorder="0"
           scrolling="no"
           allow="accelerometer; autoplay; clipboard-write; encrypted-media; fullscreen; gyroscope; picture-in-picture"
           referrerPolicy="origin"
-        ></iframe>
+        />}
       </div>
-
-      {/* Control Bar (Servers & Details) */}
-      <div className="bg-[#0f0f0f] border-t border-white/5 w-full flex flex-col justify-center px-4 md:px-8 py-3 z-20">
-
-        {/* Top Row: Sources & Share */}
-        <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 relative">
-          <div className="flex items-center space-x-3 overflow-x-auto scrollbar-hide w-full md:w-auto pr-8">
-            <div className="flex items-center text-white/50 shrink-0 font-medium">
-              <Server className="h-4 w-4 mr-2" />
-              <span className="text-[11px] md:text-xs font-bold uppercase tracking-wider">Server</span>
-              <span className="ml-2 text-[10px] md:text-[11px] font-medium normal-case tracking-normal">
-                {checking ? (
-                  <span className="inline-flex items-center gap-1">
-                    <Loader2 className="w-3 h-3 animate-spin" /> Checking...
-                  </span>
-                ) : (
-                  <span>
-                    {workingCount}/{ALL_SERVERS.length} working
-                    {deadCount > 0 ? ` · ${deadCount} dead hidden` : ""}
-                  </span>
-                )}
-              </span>
-            </div>
-            <div className="flex items-center gap-2 shrink-0 pr-4 flex-wrap">
-              {visible.map((server) => {
-                const h = health[server.name];
-                const isActive = selectedName === server.name;
-                return (
-                  <button
-                    key={server.name}
-                    onClick={() => setSelectedName(server.name)}
-                    title={`${server.name}${server.hindi ? " · Hindi" : ""} · ${server.ads} ads${h?.latencyMs != null ? ` · ${h.latencyMs}ms` : ""}`}
-                    className={`px-3 py-1.5 rounded-lg text-xs md:text-[13px] font-bold transition-all whitespace-nowrap inline-flex items-center gap-1.5 ${
-                      isActive
-                        ? "bg-red-600 text-white shadow-[0_0_15px_rgba(220,38,38,0.3)]"
-                        : "bg-white/5 text-white/60 hover:text-white hover:bg-white/10"
-                    }`}
-                  >
-                    <span
-                      className={`w-1.5 h-1.5 rounded-full ${
-                        h?.state === "working" ? "bg-green-400" : h?.state === "dead" ? "bg-red-500" : "bg-yellow-400 animate-pulse"
-                      }`}
-                    />
-                    {server.name}
-                    {server.hindi && (
-                      <span className="text-[9px] font-extrabold px-1 rounded bg-white/10">HI</span>
-                    )}
-                  </button>
-                );
-              })}
-              {!checking && workingCount === 0 && deadCount > 0 && (
-                <button
-                  onClick={recheck}
-                  className="px-3 py-1.5 rounded-lg text-xs font-bold bg-white/5 text-white/60 hover:text-white hover:bg-white/10 whitespace-nowrap"
-                >
-                  Retry check
-                </button>
-              )}
-            </div>
-          </div>
-
-          {/* Animated Scroll Indicator for Mobile */}
-          <div className="absolute right-0 top-0 bottom-0 md:hidden pointer-events-none bg-gradient-to-l from-[#0f0f0f] to-transparent w-16 flex items-center justify-end text-white/60">
-             <ChevronRight className="w-5 h-5 animate-pulse text-red-500" />
-          </div>
-
-        </div>
+      <div className="bg-[#0f0f0f] border-t border-white/5 w-full px-4 md:px-8 py-3 flex flex-wrap items-center gap-2">
+        <span className="inline-flex items-center gap-2 text-white/60 text-xs font-medium">
+          <Server className="h-4 w-4" /> Server
+          {checking && <Loader2 className="w-3 h-3 animate-spin" />}
+          {working.length}/{ALL_SERVERS.length} responsive
+        </span>
+        {!checking && !working.length && <button onClick={onRetry} className="text-xs text-white underline">Retry check</button>}
+        {ALL_SERVERS.map((server) => {
+          const result = health.get(server.name);
+          const dead = failed.includes(server.name) || result?.working === false;
+          if (dead && working.length && server !== selected) return null;
+          return (
+            <button key={server.name}
+              onClick={() => {
+                if (server !== selected) setLoaded(undefined);
+                setFailed((prev) => prev.filter((name) => name !== server.name));
+                setManual(server.name);
+              }}
+              title={`${server.name}${server.hindi ? " · Hindi" : ""} · ${server.ads} ads${result ? ` · ${result.latencyMs}ms` : ""}`}
+              className={`px-3 py-1.5 rounded-lg text-xs md:text-[13px] font-bold whitespace-nowrap inline-flex items-center gap-1.5 ${
+                server === selected ? "bg-red-600 text-white" : "bg-white/5 text-white/60 hover:text-white hover:bg-white/10"
+              }`}
+            >
+              <span className={`w-1.5 h-1.5 rounded-full ${dead ? "bg-red-500" : result ? "bg-green-400" : checking ? "bg-yellow-400 animate-pulse" : "bg-gray-400"}`} />
+              {server.name}
+              {server.hindi && <span className="text-[9px] font-extrabold px-1 rounded bg-white/10">HI</span>}
+            </button>
+          );
+        })}
       </div>
     </div>
   );
 }
-
-export default MyPlayer;
