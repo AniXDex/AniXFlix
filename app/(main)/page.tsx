@@ -1,4 +1,7 @@
-import HomeClient from "./HomeClient";
+import Spotlight from "./Spotlight";
+import MoviesRow from "@/components/movie/MoviesRow";
+import ProviderRow from "@/components/movie/ProviderRow";
+import ContinueWatchingRow from "@/components/ContinueWatchingRow";
 import { tmdb } from "@/lib/tmdb";
 import { mapTmdbToAnix } from "@/lib/mapTmdbToAnix";
 
@@ -44,16 +47,16 @@ export default async function Home() {
   ]);
 
   // Map to AniXFlix internal format
-  const baseTrendingMovies = trendingMovieData.slice(0, 20).map((m) => mapTmdbToAnix(m, true, true));
+  const baseTrendingMovies = trendingMovieData.slice(0, 10).map((m) => mapTmdbToAnix(m, true, true));
   
-  // For the Hero Banner (top 10 trending movies), fetch their detailed images to guarantee titled English backdrops!
-  const top10Details = await Promise.all(
-    baseTrendingMovies.slice(0, 10).map(m => tmdb.getDetails("movie", m.publicId))
+  const spotlight = await Promise.all(
+    baseTrendingMovies.slice(0, 5).map(m => tmdb.getSpotlight(m.publicId))
   );
   
   const trendingMovies = baseTrendingMovies.map((movie, index) => {
-    if (index < 10 && top10Details[index]) {
-      const d = top10Details[index];
+    const d = spotlight[index];
+    if (d) {
+      movie.genres = d.genres?.map((genre: { name: string }) => genre.name);
       if (d.images?.backdrops) {
         const backdrops = d.images.backdrops;
         const bestBackdrop = backdrops.find((b: any) => b.iso_639_1 === null) ?? backdrops[0];
@@ -70,7 +73,7 @@ export default async function Home() {
     }
     return movie;
   });
-  const trendingSeries = trendingTvData.slice(0, 20).map((m) => mapTmdbToAnix(m, true, true));
+  const trendingSeries = trendingTvData.slice(0, 10).map((m) => mapTmdbToAnix(m, true, true));
   
   const topRatedMovies = topRatedMovieData.slice(0, 20).map((m) => mapTmdbToAnix(m));
   const topRatedSeries = topRatedTvData.slice(0, 20).map((m) => mapTmdbToAnix(m));
@@ -89,28 +92,32 @@ export default async function Home() {
 
   // Freshness rails (same hourly refresh as the rest of the page)
   const latestMovies = nowPlayingData.slice(0, 20).map((m) => mapTmdbToAnix(m));
-  const upcomingMovies = upcomingData.slice(0, 20).map((m) => mapTmdbToAnix(m));
+  const today = new Date().toISOString().slice(0, 10);
+  const upcomingMovies = upcomingData.filter(m => m.release_date && m.release_date > today)
+    .sort((a, b) => a.release_date!.localeCompare(b.release_date!)).map(m => mapTmdbToAnix(m));
   const airingTodaySeries = airingTodayData.slice(0, 20).map((m) => mapTmdbToAnix(m));
   const onTheAirSeries = onTheAirData.slice(0, 20).map((m) => mapTmdbToAnix(m));
 
+  const featured = [...trendingMovies, ...trendingSeries, ...latestMovies, ...topRatedMovies]
+    .filter(movie => movie.backdropUrl).slice(0, 5);
+  const airing = [...airingTodaySeries, ...onTheAirSeries.filter(show =>
+    !airingTodaySeries.some(today => today.id === show.id))].slice(0, 20);
+
   return (
-    <HomeClient 
-      trendingMovies={trendingMovies}
-      trendingSeries={trendingSeries}
-      topRatedMovies={topRatedMovies}
-      topRatedSeries={topRatedSeries}
-      actionMovies={actionMovies}
-      actionSeries={actionSeries}
-      comedyMovies={comedyMovies}
-      comedySeries={comedySeries}
-      animationMovies={animationMovies}
-      animationSeries={animationSeries}
-      netflix={netflix}
-      netflixSeries={netflixSeries}
-      latestMovies={latestMovies}
-      upcomingMovies={upcomingMovies}
-      airingTodaySeries={airingTodaySeries}
-      onTheAirSeries={onTheAirSeries}
-    />
+    <div className="bg-[#09090b] min-h-screen">
+      <Spotlight movies={featured} />
+      <div className="relative z-30 flex flex-col gap-7 md:gap-10 mt-4 md:mt-8 px-4 md:px-14 xl:px-20 pb-20">
+        <ContinueWatchingRow />
+        <MoviesRow title="Top 10 Today" movies={trendingMovies} series={trendingSeries} isTop10 />
+        <MoviesRow title="Now in Cinemas" movies={latestMovies} />
+        <MoviesRow title="On TV This Week" movies={airing} />
+        <ProviderRow initialMovies={netflix} initialSeries={netflixSeries} />
+        <MoviesRow title="Top Rated" movies={topRatedMovies} series={topRatedSeries} />
+        <MoviesRow title="Coming Soon" movies={upcomingMovies} />
+        <MoviesRow title="Sci-Fi & Fantasy" movies={animationMovies} series={animationSeries} />
+        <MoviesRow title="Action & Adventure" movies={actionMovies} series={actionSeries} />
+        <MoviesRow title="Comedy" movies={comedyMovies} series={comedySeries} />
+      </div>
+    </div>
   );
 }

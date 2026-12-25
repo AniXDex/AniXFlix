@@ -29,22 +29,28 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 
+const dock = [
+  ["/", "Home", Home], ["/search", "Search", Search], ["/movies", "Movies", Film],
+  ["/series", "Series", Tv], ["/my-list", "My List", Heart],
+] as const;
+
 function Header() {
   const pathname = usePathname();
   const [isSearchOpen, setIsSearchOpen] = useState(false);
 
   return (
-    <header className="absolute w-full min-h-20 px-4 sm:px-6 md:px-14 xl:px-20 top-0 z-[100] flex items-center justify-between bg-transparent pointer-events-none">
+    <>
+    <header className="absolute w-full min-h-16 md:min-h-20 px-4 sm:px-6 md:px-14 xl:px-20 top-0 z-[100] flex items-center justify-between bg-transparent pointer-events-none max-md:bg-gradient-to-b max-md:from-black/80 max-md:to-transparent">
       
       {/* LEFT: Logo & Back Button */}
       <div className="flex items-center gap-4 z-50 pointer-events-auto">
         {pathname !== "/" && (
-          <button onClick={() => window.history.back()} className="text-white hover:text-[#ff9d00] transition-colors p-2 -ml-2 rounded-full hover:bg-white/5">
+          <button aria-label="Back" onClick={() => window.history.back()} className="text-white hover:text-[#ff9d00] transition-colors p-2 -ml-2 rounded-full hover:bg-white/5">
             <ArrowLeft size={24} />
           </button>
         )}
         <Link href={"/"} className="flex items-center text-2xl font-bold text-white tracking-tight">
-          <img src="/logo.svg" alt="AniXFlix" className="h-9 md:h-10 w-auto ml-0.5 translate-y-0.5" />
+          <img src="/logo.svg" alt="AniXFlix" className="h-7 md:h-10 w-auto ml-0.5 translate-y-0.5" />
         </Link>
       </div>
 
@@ -54,7 +60,8 @@ function Header() {
       </Suspense>
 
       {/* RIGHT: Navigation & Icons */}
-      <div className="flex items-center gap-5 text-sm font-medium pointer-events-auto">
+      {pathname !== '/play' && <Link href="/history" className="md:hidden pointer-events-auto inline-flex items-center gap-2 rounded-full border border-white/15 bg-black/40 px-3 h-10 text-xs font-semibold text-white"><History size={16}/>History</Link>}
+      <div className="hidden md:flex items-center gap-5 text-sm font-medium pointer-events-auto">
         
         <Link href="/" className={`hidden md:flex items-center gap-2 transition-colors ${pathname === '/' ? 'text-white' : 'text-white/70 hover:text-white'}`}>
           <Home size={18} /> Home
@@ -120,6 +127,14 @@ function Header() {
       </div>
       <SearchModal isOpen={isSearchOpen} onClose={() => setIsSearchOpen(false)} />
     </header>
+    {pathname !== '/play' && <nav aria-label="Main navigation" className="phone-dock md:hidden">
+      {dock.map(([href, label, Icon]) => (
+        <Link key={href} href={href} aria-current={pathname === href ? 'page' : undefined}>
+          <span><Icon size={20} strokeWidth={pathname === href ? 2.5 : 2} /></span>{label}
+        </Link>
+      ))}
+    </nav>}
+    </>
   );
 }
 

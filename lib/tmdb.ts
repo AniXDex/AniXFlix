@@ -108,6 +108,9 @@ export const tmdb = {
         const data = await fetchTMDB(`/${type}/popular`, { region: "IN" });
         return (data?.results || []).map((item: any) => ({ ...item, media_type: type }));
     },
+    getSpotlight: (id: string) => fetchTMDB(`/movie/${id}`, {
+        append_to_response: "images", include_image_language: "en,hi,null"
+    }),
     getDetails: async (type: "movie" | "tv", id: string) => {
         const data = await fetchTMDB(`/${type}/${id}`, {
             append_to_response: "videos,credits,recommendations,similar,release_dates,content_ratings,images,keywords,external_ids",
@@ -240,7 +243,14 @@ export const tmdb = {
         }));
     },
     getUpcoming: async (): Promise<Movie[]> => {
-        const data = await fetchTMDB("/movie/upcoming");
+        const tomorrow = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+        const horizon = new Date(Date.now() + 90 * 86400000).toISOString().slice(0, 10);
+        const data = await fetchTMDB("/discover/movie", {
+            "primary_release_date.gte": tomorrow,
+            "primary_release_date.lte": horizon,
+            sort_by: "popularity.desc",
+            include_adult: "false",
+        });
         return (data?.results || []).map((item: any) => ({ ...item, media_type: "movie" }));
     },
     getNowPlaying: async (): Promise<Movie[]> => {

@@ -204,5 +204,79 @@ html.android-apk .search-overlay {
   background-color: rgba(0, 0, 0, 0.95) !important;
 }
 
-.page-wipe-out { animation: wipeOut 0.4s cubic-bezier(0.4, 0, 0.2, 1) forwards; }
-@keyframes wipeOut { 0% { opacity: 1; transform: scale(1); filter: brightness(1); } 100% { opacity: 0; transform: scale(1.05); filter: brightness(0); } }
+@keyframes route-enter {
+  from { opacity: .68; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .route-content { animation: route-enter 175ms cubic-bezier(.2,.75,.25,1); }
+  .spotlight-art { animation: route-enter 240ms ease-out; }
+}
+
+@media (width < 48rem) {
+  html { scroll-padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
+  main > header { padding-top: env(safe-area-inset-top); }
+  main > footer { margin-top: 0; padding: 28px 16px calc(108px + env(safe-area-inset-bottom)); }
+  .phone-dock {
+    position: fixed;
+    inset: auto 12px calc(10px + env(safe-area-inset-bottom));
+    z-index: 110;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    margin-inline: auto;
+    max-width: 480px;
+    padding: 5px;
+    border-radius: 26px;
+    background: #101013;
+    border: 1px solid #ffffff21;
+    box-shadow: 0 6px 24px #000b;
+  }
+  .phone-dock a {
+    display: grid;
+    justify-items: center;
+    align-content: center;
+    gap: 5px;
+    min-height: 58px;
+    font-size: 10px;
+    font-weight: 600;
+    color: #aaaab3;
+    touch-action: manipulation;
+  }
+  .phone-dock span { display: grid; place-items: center; width: 44px; height: 31px; border-radius: 99px; }
+  .phone-dock a[aria-current] { color: white; }
+  .phone-dock a[aria-current] span { background: var(--color-red-600); }
+  .phone-dock a:active span { background: #ffffff24; }
+
+  .spotlight { height: clamp(435px, 55svh, 600px); }
+  .spotlight-art::after {
+    content: ''; position: absolute; inset: 0;
+    background: linear-gradient(#09090b99, transparent 37%, #09090bd9 85%, #09090b);
+  }
+  .spotlight-copy { right: 1rem; align-items: center; text-align: center; }
+  .spotlight-copy p { max-width: 28rem; }
+  .media-row > div:first-child { align-items: center; gap: 6px; }
+  .media-row > div:first-child > div:first-child { gap: 8px; }
+  .media-row h2 { font-size: clamp(16px, 4.6vw, 19px); line-height: 1.15; }
+  .media-row .row-tabs {
+    margin: 0; gap: 0; padding: 3px; border: none; background: #1b1b20; border-radius: 99px;
+  }
+  .row-tabs button[aria-pressed] { font-size: 11px; padding: 8px 10px; line-height: 16px; border: none; border-radius: 99px; }
+  .row-tabs button[aria-pressed=true] { background: var(--color-red-600); }
+  .swipe-row [data-slot=carousel-content] {
+    overflow-x: auto; margin-inline: -16px; padding-inline: 16px;
+    scroll-snap-type: x proximity; scroll-padding-inline: 16px; overscroll-behavior-x: contain;
+  }
+  .swipe-row [data-slot=carousel-content] > div { margin: 0; gap: 12px; }
+  .swipe-row [data-slot=carousel-item] { padding: 0; flex-basis: clamp(124px, 37vw, 164px); scroll-snap-align: start; }
+  .resume-row [data-slot=carousel-item] { flex-basis: clamp(174px, 55vw, 240px); }
+  .swipe-row [data-slot=carousel-previous], .swipe-row [data-slot=carousel-next] { display: none; }
+  .movie-card .chart-rank {
+    inset: auto 0 0; align-items: start; justify-content: end; height: 46%; border-radius: 0;
+    background: linear-gradient(transparent, #09090bea); padding: 0 10px 5px;
+  }
+  .chart-rank > span:last-child { font-size: 54px; letter-spacing: -.07em; font-style: italic; line-height: 1; text-shadow: 3px 2px var(--color-red-600); }
+  .grid:has(> .movie-card) { grid-template-columns: repeat(auto-fill,minmax(128px,1fr)); gap: 20px 12px; }
+  .player-tabs > div:first-child { gap: 18px; padding: 0; }
+  .player-tabs > div:first-child button { font-size: 14px; padding-block: 12px; }
+  .player-tabs .animate-in { animation-duration: 150ms; }
+}

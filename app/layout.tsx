@@ -13,11 +13,16 @@ const inter = Inter({
   weight: ["400", "500", "600", "700"],
 });
 
+export const viewport = { viewportFit: "cover" };
+
 export const metadata: Metadata = {
   title: "AniXFlix",
+  applicationName: "AniXFlix",
+  appleWebApp: { capable: true, title: "AniXFlix" },
   description: "Watch your favorite movies and series on AniXFlix.",
   icons: {
     icon: "/apklogo-modified.png",
+    apple: { url: "/icons/apple-touch-icon.png", sizes: "180x180", type: "image/png" },
   },
 };
 

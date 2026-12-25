@@ -4,7 +4,7 @@ import React, { useState } from "react";
 import MovieCard from "@/components/movie/MovieCard";
 import { Movie } from "@/types/types";
 import { getProviderFeed } from "@/app/actions/provider";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion } from "framer-motion";
 
 interface ProviderClientProps {
   slug: string;
@@ -85,26 +85,20 @@ export default function ProviderClient({
       </div>
 
       {/* Title grid */}
-      <AnimatePresence mode="popLayout">
         {list.length > 0 ? (
-          <motion.div
-            key={`${activeTab}-${list.length}`}
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.3 }}
+          <div
+            key={activeTab}
             className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4 md:gap-6 relative z-20"
           >
             {list.map((movie) => (
               <MovieCard key={movie.publicId} movie={movie} isPortrait={false} />
             ))}
-          </motion.div>
+          </div>
         ) : (
           <div className="flex flex-col items-center justify-center h-64 text-white/40">
             <p>No content found for this provider yet. Check back soon.</p>
           </div>
         )}
-      </AnimatePresence>
 
       {/* Pagination */}
       {page < totalPages && (

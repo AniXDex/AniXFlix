@@ -136,7 +136,7 @@ export default function PlayClient() {
   }
 
   return (
-    <div className="flex flex-col min-h-screen bg-[#09090b] relative pt-20">
+    <div className="flex flex-col min-h-screen bg-[#09090b] relative pt-[calc(4rem+env(safe-area-inset-top))] md:pt-20">
       {mappedMovie && <HistoryTracker movie={mappedMovie} />}
       <MyPlayer
         key={`${data.mediaType}:${data.tmdbId}:${data.season}:${data.episode}`}
@@ -146,7 +146,18 @@ export default function PlayClient() {
         episode={data.episode}
       />
       {detailsLoaded && !detailsError && details && (
-        <div id="episodes" className="w-full bg-[#0a0a0a] text-white pt-8 px-4 md:px-14 xl:px-20">
+        <div id="episodes" className="w-full bg-[#0a0a0a] text-white pt-4 md:pt-8 px-4 md:px-14 xl:px-20">
+          <div className="flex items-center justify-between gap-3 mb-2 md:hidden">
+            <div className="min-w-0">
+              <h1 className="text-lg leading-tight font-bold line-clamp-2">{mappedMovie?.title}</h1>
+              {data.mediaType === 'tv' && <p className="text-xs text-white/60 mt-1 truncate">E{data.episode} · {currentEpisodeData?.name}</p>}
+            </div>
+            {data.mediaType === 'tv' && <select aria-label="Season" value={data.season}
+              onChange={event => handleNavigate({ ...data, season: Number(event.target.value), episode: 1 })}
+              className="bg-[#1a1a1f] rounded-xl px-3 min-h-11 text-sm shrink-0">
+              {Array.from({ length: details.number_of_seasons || data.season }, (_, i) => <option key={i} value={i+1}>Season {i+1}</option>)}
+            </select>}
+          </div>
           <PlayerTabs
             type={data.mediaType}
             episodes={episodes}

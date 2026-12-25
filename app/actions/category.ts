@@ -14,8 +14,7 @@ export async function fetchCategoryMovies(type: "movie" | "tv", category: string
     } else if (category === "Most rating") {
       results = await tmdb.getTopRated(type);
     } else if (category === "Most recent") {
-      results = await tmdb.getUpcoming(); // for movies
-      if (type === "tv") results = await tmdb.getPopular(type); // fallback for tv
+      results = type === 'tv' ? await tmdb.getOnTheAir() : await tmdb.getNowPlaying();
     } else {
       // It's a genre. Let's fetch genres first to get the ID.
       const genreResponse = await fetch(`https://api.themoviedb.org/3/genre/${type}/list?api_key=${process.env.TMDB_API_KEY}`);

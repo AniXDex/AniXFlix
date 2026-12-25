@@ -29,7 +29,7 @@ export default function PlayerTabs({
   ) : [];
 
   return (
-    <div className="flex flex-col gap-8 w-full pb-20">
+    <div className="player-tabs flex flex-col gap-4 md:gap-8 w-full pb-20">
       {/* Tabs */}
       <div className="flex items-center gap-6 md:gap-10 border-b border-white/5 pb-2 overflow-x-auto scrollbar-hide pt-4">
         {type === "tv" && (
@@ -72,7 +72,7 @@ export default function PlayerTabs({
           <div className="flex flex-col gap-8 animate-in fade-in duration-500">
             {currentEpisodeData && (
               <div className="bg-[#141417] rounded-2xl md:p-6 flex flex-col md:flex-row gap-4 md:gap-6 border border-white/5 md:shadow-xl overflow-hidden">
-                <div className="relative w-full md:w-[350px] aspect-video shrink-0 md:rounded-xl overflow-hidden bg-black/50">
+                <div className="hidden md:block relative w-full md:w-[350px] aspect-video shrink-0 md:rounded-xl overflow-hidden bg-black/50">
                   {currentEpisodeData.still_path ? (
                     <Image 
                       src={`https://image.tmdb.org/t/p/w780${currentEpisodeData.still_path}`} 

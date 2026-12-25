@@ -104,8 +104,8 @@ function Player({ tmdbId, mediaType, season = 1, episode = 1, retry, onRetry }:
   }, [loading, manual, failSource]);
 
   return (
-    <div className="flex flex-col w-full h-full flex-1 relative bg-black">
-      <div className="relative w-full flex-1 min-h-[40vh] md:min-h-[85vh] bg-black overflow-hidden">
+    <div className="flex flex-col w-full md:h-full md:flex-1 relative bg-black">
+      <div className="relative w-full aspect-video max-md:max-h-[80svh] md:aspect-auto md:flex-1 md:min-h-[85vh] bg-black overflow-hidden">
         {(!selected || loading) && (
           <div className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-black">
             {(checking || loading) && <Loader2 className="w-10 h-10 text-red-500 animate-spin mb-3" />}
@@ -127,7 +127,7 @@ function Player({ tmdbId, mediaType, season = 1, episode = 1, retry, onRetry }:
           referrerPolicy="origin"
         />}
       </div>
-      <div className="bg-[#0f0f0f] border-t border-white/5 w-full px-4 md:px-8 py-3 flex flex-wrap items-center gap-2">
+      <div role="group" aria-label="Playback servers" className="bg-[#0f0f0f] border-t border-white/5 w-full px-4 md:px-8 py-3 flex max-md:overflow-x-auto max-md:[&>*]:shrink-0 max-md:[&>button]:min-h-11 max-md:[&>button]:rounded-full md:flex-wrap items-center gap-2">
         <span className="inline-flex items-center gap-2 text-white/60 text-xs font-medium">
           <Server className="h-4 w-4" /> Server
         </span>
@@ -137,6 +137,7 @@ function Player({ tmdbId, mediaType, season = 1, episode = 1, retry, onRetry }:
           const unverified = failed.includes(server.name) || result?.working === false;
           return (
             <button key={server.name}
+              aria-pressed={server === selected}
               onClick={() => {
                 if (server !== selected) setLoaded(undefined);
                 setFailed((prev) => prev.filter((name) => name !== server.name));

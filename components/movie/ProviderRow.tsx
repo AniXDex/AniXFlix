@@ -12,6 +12,7 @@ import {
 import MovieCard from "./MovieCard";
 import { getMoviesByProvider, getSeriesByProvider } from "@/app/actions/provider";
 import { ChevronDown } from "lucide-react";
+import Link from "next/link";
 
 import { IconsClubLogo } from "@/components/ui/IconsClubLogo";
 
@@ -39,7 +40,6 @@ function ProviderRow({ initialMovies, initialSeries }: Props) {
   const [activeProvider, setActiveProvider] = useState(PROVIDERS[0]);
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
-  const [isAndroid, setIsAndroid] = useState(false);
   
   const dropdownRef = useRef<HTMLDivElement>(null);
 
@@ -51,10 +51,6 @@ function ProviderRow({ initialMovies, initialSeries }: Props) {
     }
     document.addEventListener("mousedown", handleClickOutside);
     return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, []);
-
-  useEffect(() => {
-    setIsAndroid(/android/i.test(navigator.userAgent));
   }, []);
 
   const handleProviderChange = async (provider: typeof PROVIDERS[0]) => {
@@ -79,14 +75,14 @@ function ProviderRow({ initialMovies, initialSeries }: Props) {
   const currentList = activeTab === "series" ? series : movies;
 
   return (
-    <section className="flex flex-col gap-4 md:gap-7 relative min-h-[180px] md:min-h-[300px]">
+    <section className="swipe-row flex flex-col gap-4 md:gap-7 relative min-h-[180px] md:min-h-[300px]">
       
       {/* Section Header */}
-      <div className="flex items-end z-40 relative">
+      <div className="flex max-md:flex-wrap gap-y-2 items-end z-40 relative">
         <div className="flex items-center gap-3">
           <div className="w-1 h-6 md:h-7 bg-red-600 rounded-full"></div>
           <div className="flex items-center text-xl md:text-2xl tracking-tight">
-            <span className="text-white/80 font-normal mr-2">Only on</span>
+            <span className="text-white/80 font-normal mr-2">On</span>
             
             {/* Custom Dropdown */}
             <div className="relative" ref={dropdownRef}>
@@ -105,7 +101,7 @@ function ProviderRow({ initialMovies, initialSeries }: Props) {
               </button>
               
               {isDropdownOpen && (
-                <div className="absolute top-full left-0 mt-3 w-60 bg-[#0f0f0f] border border-white/10 rounded-2xl shadow-2xl overflow-hidden animate-in fade-in slide-in-from-top-2 duration-200 z-50">
+                <div className="absolute top-full left-0 mt-3 w-60 max-h-[45svh] overflow-y-auto bg-[#0f0f0f] border border-white/10 rounded-2xl shadow-2xl animate-in fade-in slide-in-from-top-2 duration-200 z-50">
                   {PROVIDERS.map((provider) => (
                     <button
                       key={provider.id}
@@ -130,13 +126,13 @@ function ProviderRow({ initialMovies, initialSeries }: Props) {
         </div>
 
         {/* Tabs for Movies / Series */}
-        <div className="flex items-center gap-4 border-b border-white/10 pb-1 z-40 relative mr-4 ml-auto">
-          <a
+        <div className="flex items-center gap-4 border-b border-white/10 pb-1 md:z-40 relative md:mr-4 ml-auto max-md:w-full max-md:pt-2">
+          <Link
             href={`/provider/${activeProvider.slug}`}
-            className="text-sm font-bold pb-2 text-white/50 hover:text-white transition-colors"
+            className="text-sm font-bold pb-2 text-white/50 hover:text-white transition-colors mr-auto"
           >
             View all →
-          </a>
+          </Link>
           <button
             onClick={() => setActiveTab("movies")}
             className={`text-sm font-bold pb-2 border-b-2 transition-colors ${activeTab === 'movies' ? 'text-white border-red-600' : 'text-white/50 border-transparent hover:text-white'}`}
@@ -154,23 +150,21 @@ function ProviderRow({ initialMovies, initialSeries }: Props) {
 
       {/* Carousel */}
       <div className={`transition-opacity duration-300 ${isLoading ? 'opacity-50' : 'opacity-100'}`}>
-        <Carousel opts={{ align: "start", slidesToScroll: isAndroid ? 1 : 3, dragFree: isAndroid }} className="w-full relative group/carousel">
+        <Carousel key={`${activeProvider.id}-${activeTab}`} opts={{ align: "start", slidesToScroll: 3, breakpoints: { '(max-width: 767px)': { active: false } } }} className="w-full relative group/carousel">
           <CarouselContent className="">
             {currentList.map((movie) => (
               <CarouselItem
                 key={movie.id}
                 className="basis-[40%] sm:basis-1/3 md:basis-[30%] lg:basis-[22%] xl:basis-[18%]"
               >
-                <MovieCard movie={movie} isPortrait={false} isResponsive={true} />
+                <MovieCard movie={movie} />
               </CarouselItem>
             ))}
           </CarouselContent>
-          {!isAndroid && (
           <div className="absolute top-1/2 -translate-y-1/2 left-0 right-0 pointer-events-none px-4 flex justify-between opacity-0 group-hover/carousel:opacity-100 transition-opacity duration-300">
             <CarouselPrevious className="relative pointer-events-auto w-12 h-12 bg-black/50 border-white/10 hover:bg-black/80 hover:scale-110 transition-all text-white backdrop-blur-sm -left-6" />
             <CarouselNext className="relative pointer-events-auto w-12 h-12 bg-black/50 border-white/10 hover:bg-black/80 hover:scale-110 transition-all text-white backdrop-blur-sm -right-6" />
           </div>
-          )}
         </Carousel>
       </div>
 

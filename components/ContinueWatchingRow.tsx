@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import SafeImage from "@/components/SafeImage";
 import { PLAYBACK_KEY, PlaybackData, buildPlayHref } from "@/lib/playback";
@@ -16,27 +16,21 @@ interface Props {
   showOnlyTvId?: string;
 }
 
+function subscribeToResize(update: () => void) {
+  window.addEventListener('resize', update);
+  return () => window.removeEventListener('resize', update);
+}
+
 export default function ContinueWatchingRow({ showOnlyTvId }: Props) {
   const router = useRouter();
   const continueWatching = useStore((s) => s.continueWatching);
-  const [isAndroid, setIsAndroid] = useState(false);
-  const [maxItems, setMaxItems] = useState(6);
-
-  useEffect(() => {
-    setIsAndroid(/android/i.test(navigator.userAgent));
-  }, []);
-
-  useEffect(() => {
-    if (showOnlyTvId) { setMaxItems(1); return; }
-    const check = () => setMaxItems(window.innerWidth < 768 ? 4 : window.innerWidth < 1280 ? 6 : 8);
-    check();
-    window.addEventListener("resize", check);
-    return () => window.removeEventListener("resize", check);
-  }, [showOnlyTvId]);
+  const maxItems = useSyncExternalStore(subscribeToResize,
+    () => window.innerWidth < 768 ? 4 : window.innerWidth < 1280 ? 6 : 8,
+    () => 6);
 
   const items = continueWatching
     .filter((c) => showOnlyTvId ? (c.tmdbId === showOnlyTvId && c.mediaType === "tv") : true)
-    .slice(0, maxItems);
+    .slice(0, showOnlyTvId ? 1 : maxItems);
 
   if (items.length === 0) return null;
 
@@ -55,7 +49,7 @@ export default function ContinueWatchingRow({ showOnlyTvId }: Props) {
   };
 
   return (
-    <section className="flex flex-col gap-3 md:gap-4 relative min-h-[120px] md:min-h-[150px]">
+    <section className="swipe-row resume-row flex flex-col gap-3 md:gap-4 relative min-h-[120px] md:min-h-[150px]">
       <div className="flex items-center gap-3">
         <div className="w-1 h-5 md:h-6 bg-red-600 rounded-full"></div>
         <h2 className="font-bold text-lg md:text-xl text-white tracking-tight">
@@ -64,7 +58,7 @@ export default function ContinueWatchingRow({ showOnlyTvId }: Props) {
       </div>
 
       <Carousel
-        opts={{ align: "start", slidesToScroll: isAndroid ? 1 : 3, dragFree: isAndroid }}
+        opts={{ align: "start", slidesToScroll: 3, breakpoints: { '(max-width: 767px)': { active: false } } }}
         className="w-full relative group/carousel"
       >
         <CarouselContent>
@@ -108,12 +102,10 @@ export default function ContinueWatchingRow({ showOnlyTvId }: Props) {
             </CarouselItem>
           ))}
         </CarouselContent>
-        {!isAndroid && (
           <div className="absolute top-1/2 -translate-y-1/2 left-0 right-0 pointer-events-none px-4 flex justify-between opacity-0 group-hover/carousel:opacity-100 transition-opacity duration-300">
             <CarouselPrevious className="relative pointer-events-auto w-10 h-10 bg-black/50 border-white/10 hover:bg-black/80 hover:scale-110 transition-all text-white backdrop-blur-sm -left-5" />
             <CarouselNext className="relative pointer-events-auto w-10 h-10 bg-black/50 border-white/10 hover:bg-black/80 hover:scale-110 transition-all text-white backdrop-blur-sm -right-5" />
           </div>
-        )}
       </Carousel>
     </section>
   );

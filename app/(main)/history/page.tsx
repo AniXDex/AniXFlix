@@ -1,5 +1,4 @@
 "use client";
-import Header from '@/components/Header';
 import MovieCard from '@/components/movie/MovieCard';
 import { useStore } from '@/store/useStore';
 import { History, Trash2 } from 'lucide-react';
@@ -9,12 +8,11 @@ export default function HistoryPage() {
 
   return (
     <div className="bg-[#09090b] min-h-screen">
-      <Header />
       <div className="pt-24 px-4 md:px-14 xl:px-20 relative z-20 flex flex-col gap-6 pb-20">
-        <div className="flex items-center justify-between mt-6">
+        <div className="flex flex-wrap gap-3 items-center justify-between md:mt-6">
           <div className="flex items-center gap-3">
             <History size={28} className="text-white" />
-            <h1 className="text-3xl font-bold text-white">Watch History</h1>
+            <h1 className="text-xl md:text-3xl font-bold text-white">Watch History</h1>
           </div>
           {history.length > 0 && (
             <button 

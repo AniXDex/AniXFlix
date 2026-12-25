@@ -1,5 +1,4 @@
 import React from "react";
-import Header from "@/components/Header";
 import { tmdb } from "@/lib/tmdb";
 import { notFound } from "next/navigation";
 import Link from "next/link";
@@ -104,10 +103,9 @@ export default async function TitlePage({ params, searchParams }: { params: Prom
 
   return (
     <div className="bg-[#09090b] min-h-screen pb-20">
-      <Header />
 
       {/* Hero Section */}
-      <div className="relative w-full h-[70vh] md:h-[90vh] -mt-20 overflow-hidden bg-[#09090b]">
+      <div className="relative w-full h-[clamp(490px,65svh,640px)] md:h-[90vh] md:-mt-20 overflow-hidden bg-[#09090b]">
         <SafeImage
           src={heroBackdropUrl}
           alt={mappedMovie.title || "Backdrop"}
@@ -142,7 +140,7 @@ export default async function TitlePage({ params, searchParams }: { params: Prom
               {mappedMovie.rating || "N/A"}
             </span>
             <span className="shrink-0">&middot;</span>
-            <span className="shrink-0">{mappedMovie.releaseYear || "2026"}</span>
+            <span className="shrink-0">{mappedMovie.releaseYear || "TBA"}</span>
             <span className="shrink-0">&middot;</span>
             <span className="border border-white/20 px-1.5 py-0.5 rounded-sm shrink-0">{isTv ? "TV Show" : "Movie"}</span>
             {(details.genres?.slice(0,2) || []).map((g: any) => (
@@ -167,13 +165,13 @@ export default async function TitlePage({ params, searchParams }: { params: Prom
             <WatchlistButton movie={mappedMovie} />
             
             <a href="#similar" className="bg-white/10 hover:bg-white/20 backdrop-blur-sm text-white px-5 py-2.5 rounded-full font-semibold border border-white/10 flex items-center gap-2 transition-colors">
-              <Sparkles size={18} /> Similars
+              <Sparkles size={18} /> Similar
             </a>
           </div>
         </div>
       </div>
 
-      <div className="px-4 md:px-14 xl:px-20 flex flex-col gap-16 md:gap-20 mt-4 md:mt-8 relative z-20">
+      <div className="px-4 md:px-14 xl:px-20 flex flex-col gap-8 md:gap-20 mt-4 md:mt-8 relative z-20">
         
         {/* Continue Watching - only for TV shows, only this show */}
         {isTv && <ContinueWatchingRow showOnlyTvId={movieId} />}

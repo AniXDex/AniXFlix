@@ -33,6 +33,7 @@ export interface Movie {
   logoUrl: string | null;
   createdAt: Date;
   rating: string | null;
+  genres?: string[];
   mediaType?: "movie" | "tv";
 }
 
